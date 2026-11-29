@@ -121,7 +121,7 @@ return [
         'description'=> 'Renombrado bardo, poeta, cronista de las aventuras de Geralt y propietario del cabaret Camaleón en Novigrado.',
         'category'=> 'main_character',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a1/Dandelion-TW3_render.png/revision/latest/scale-to-width-down/1000?cb=20150216151806',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a6/Tw3_journal_dandelion.png/revision/latest?cb=20160411194949',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Academia de Oxenfurt',
@@ -666,7 +666,7 @@ return [
         'description'=> 'Emperador de Nilfgaard y padre biológico de Ciri, que dirige la invasión del Norte y la búsqueda de su hija.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/8/86/The_Witcher_3_Wild_Hunt-Emhyr_var_Emreis.png/revision/latest/scale-to-width-down/1000?cb=20160809181812',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/b/b6/Tw3_journal_emhyr.png/revision/latest?cb=20160809182843',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Imperio Nilfgaardiano',
@@ -701,7 +701,7 @@ return [
         'description'=> 'Antiguo jefe de la Inteligencia Redania que opera como un poderoso jefe criminal en Novigrado bajo el alias de Sigi Reuven.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/7/7b/Tw3_gwent_card_face_Sigismund_Dijkstra.png/revision/latest?cb=20160320092811',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/c7/Tw3_journal_dijkstra.png/revision/latest?cb=20170315181519',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Bajos fondos de Novigrado / Redania',
@@ -766,7 +766,7 @@ return [
         'description'=> 'Jarl de Ard Skellig y viejo amigo de Geralt y Yennefer.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/d/da/Tw3_gwent_card_face_Crach_an_Craite.png/revision/latest?cb=20160630133656',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/af/Tw3_journal_crach.png/revision/latest?cb=20150906183916',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Clan an Craite',
@@ -940,7 +940,7 @@ return [
         'description'=> 'Jerarca de Novigrado y suprema autoridad religiosa de la Iglesia del Fuego Eterno.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/6/69/Gwent_cardart_syndicate_hemmelfart.png/revision/latest?cb=20190718034051',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/af/Tw3_journal_crach.png/revision/latest?cb=20150906183916',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Iglesia del Fuego Eterno',
@@ -1633,7 +1633,7 @@ return [
         'description'=> 'Oso campeón de lucha de Skellige encontrado en el puerto de Urialla.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/1/13/Tw3_gwent_face_Olaf.png/revision/latest?cb=20160808185616',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a6/Tw3_olaf_bear.png/revision/latest?cb=20181215200916',
         'attributes'=> [
         'race'=> 'bestia',
         'affiliation'=> 'Skellige',
@@ -1647,7 +1647,7 @@ return [
         'description'=> 'Oso retirado de las peleas de foso encontrado en Skellige.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a0/Tw3_Boris_3.png/revision/latest?cb=20160823173232',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/cf/Tw3_Boris.png/revision/latest?cb=20160823172516',
         'attributes'=> [
         'race'=> 'bestia',
         'affiliation'=> 'Skellige',
@@ -2390,7 +2390,7 @@ return [
         'description'=> 'Aparición diurna que ronda los campos a las afueras de Novigrado.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/5/54/Legends_of_The_Witcher_Who_is_Princess_Adda%3F/revision/latest?cb=20180718234055',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/cd/Tw3_journal_thewhitelady.png/revision/latest?cb=20200617024538',
         'attributes'=> [
         'race'=> 'espectro',
         'affiliation'=> 'Novigrado',
@@ -2449,7 +2449,7 @@ return [
         'description'=> 'Antiguo leshen venerado por los ancianos en la aldea de Fayrlund en Ard Skellig.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/8/88/The_Witcher_3_Kernun_the_Leshen_Boss_Fight_%28Hard_Mode%29/revision/latest?cb=20150602005146',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/4/43/Tw3_journal_kernun.png/revision/latest?cb=20170315155149',
         'attributes'=> [
         'race'=> 'relicto',
         'affiliation'=> 'Skellige',
@@ -2858,7 +2858,7 @@ return [
         'description'=> 'Misteriosa y omnipotente entidad conocida como el Maestro Espejo que concede deseos a cambio de almas mortales.',
         'category'=> 'antagonist',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/c9/Tw3_gwent_card_face_Gaunter_ODimm_Darkness.png/revision/latest?cb=20151026152613',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/f/f3/Tw3_journal_mirrorman.png/revision/latest?cb=20170501180556',
         'attributes'=> [
         'race'=> 'desconocida',
         'affiliation'=> 'Ninguna',
@@ -3038,27 +3038,13 @@ return [
         ],
     ],
     [
-        'id'=> 'witcher3-iris-greatest-fear',
-        'type'=> 'witcher3',
-        'name'=> 'El Mayor Temor de Iris',
-        'description'=> 'Manifestación de las peores pesadillas de Iris von Everec que adopta la forma de Olgierd dentro del Mundo Pintado.',
-        'category'=> 'monster',
-        'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/c1/Iris.jpg/revision/latest?cb=20170815201514',
-        'attributes'=> [
-        'race'=> 'espectro',
-        'affiliation'=> 'Mundo Pintado',
-        'content_pack'=> 'hearts_of_stone'
-        ],
-    ],
-    [
         'id'=> 'witcher3-the-toad-prince',
         'type'=> 'witcher3',
         'name'=> 'El Príncipe Sapo',
         'description'=> 'Príncipe ofiri maldito transformado en un sapo gigante venenoso que acecha en las alcantarillas de Oxenfurt.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a7/The_World_of_The_Witcher_book_Brazil.jpeg/revision/latest?cb=20161225110407',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/f/ff/Tw3_journal_the_toad_prince.png/revision/latest?cb=20151101193448',
         'attributes'=> [
         'race'=> 'maldito',
         'affiliation'=> 'Ofir',
@@ -3103,7 +3089,7 @@ return [
         'description'=> 'Maestro encantador ofiri en el Molino Alto capaz de imbuir armas y armaduras con palabras rúnicas.',
         'category'=> 'merchant',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/2/2b/GWENT_The_Witcher_Card_Game_Homecoming_Reveal/revision/latest?cb=20181031150152',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a4/HoS_runewright.png/revision/latest?cb=20180801191856',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Ofir',
@@ -3358,7 +3344,7 @@ return [
         'description'=> 'Hermana mayor distanciada de la duquesa Anna Henrietta, desterrada bajo la Maldición del Sol Negro, que orquesta los asesinatos de Beauclair.',
         'category'=> 'antagonist',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/9/9c/Tw3_Sylvia_Anna_%26_Dettlaf_van_der_Erettein.png/revision/latest?cb=20160605161528',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/3/32/Tw3_journal_syanna.png/revision/latest?cb=20160605145358',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Ducado de Toussaint',
@@ -3376,7 +3362,7 @@ return [
         'description'=> 'Vampiro superior, barbero-cirujano, filósofo y uno de los amigos más cercanos y leales de Geralt.',
         'category'=> 'main_character',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/c7/Regis_concept_art.jpg/revision/latest?cb=20170713102517',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/b/bd/Tw3_journal_regis.png/revision/latest?cb=20160601040011',
         'attributes'=> [
         'race'=> 'vampiro',
         'affiliation'=> 'Toussaint',
@@ -3665,7 +3651,7 @@ return [
         'description'=> 'Arrogante caballero que desafía a Geralt en el recinto del torneo de Toussaint.',
         'category'=> 'soldier',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/c/c2/Tailles-series.jpg/revision/latest?cb=20080125222416',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/b/b9/BaW_arthur_tailles.png/revision/latest?cb=20180714190253',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Toussaint',
@@ -3903,7 +3889,7 @@ return [
         'description'=> 'Feroz hombre lobo que habita en la Tierra de las Mil Fábulas.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/1/13/COA_Dahy_2.svg/revision/latest?cb=20250301171549',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/d/db/Tw3_journal_bigbadwolf.png/revision/latest?cb=20160605085157',
         'attributes'=> [
         'race'=> 'maldito',
         'affiliation'=> 'Tierra de las Mil Fábulas',
@@ -3917,7 +3903,7 @@ return [
         'description'=> 'Joven vendedora de objetos encantados y del lazo de Syanna en la Tierra de las Mil Fábulas.',
         'category'=> 'merchant',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/a/a1/Forefather%27s_Eve_-_The_Witcher_3_DEATH_MARCH%21_Part_22_-_Let%27s_Play_Hard/revision/latest?cb=20160301181721',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/3/37/BaW_little_flint_girl.png/revision/latest?cb=20180603203752',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Tierra de las Mil Fábulas',
@@ -4032,7 +4018,7 @@ return [
         'description'=> 'Poderoso vampiro que acecha en las cuevas de Toussaint.',
         'category'=> 'monster',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/2/2b/Twms_trophy_alpha_garkain.png/revision/latest?cb=20210812015201',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/d/d0/Tw3_journal_garkain_mh.png/revision/latest?cb=20160611160131',
         'attributes'=> [
         'race'=> 'vampiro',
         'affiliation'=> 'Toussaint',
@@ -4130,7 +4116,7 @@ return [
         'description'=> 'Noble de Toussaint que contrata a Geralt para eliminar un monstruo de su finca.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/3/3f/Guy_De_Bois-Fresnes_Coat_of_arms.png/revision/latest?cb=20250112221726',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/4/43/Tw3_journal_kernun.png/revision/latest?cb=20170315155149',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Toussaint',
@@ -4214,7 +4200,7 @@ return [
         'description'=> 'Competidor de la realeza en el torneo de Toussaint.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/f/f5/COA_Reynart_de_Bois-Fresnes.png/revision/latest?cb=20090519154602',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/6/6d/BaW_horm.png/revision/latest?cb=20180714184651',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Maecht',
