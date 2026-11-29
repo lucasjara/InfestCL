@@ -5,8 +5,7 @@
 @section('meta_description', 'Listado de colecciones de cartas INFEST.')
 
 @section('navigation')
-    <x-experience-navigation />
-    <a href="{{ route('cards.list') }}">Crear Carta</a>
+    <x-main-navigation current="album" />
 @endsection
 
 @section('styles')
