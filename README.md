@@ -15,6 +15,8 @@ INFEST Chile organizes and promotes events and parties. Through INFEST Night Par
 - Public JSON API for the INFEST events catalog and tournament bracket generation.
 - OpenAPI documentation generated automatically with Scramble.
 - API rate limiting, public cache headers, and security response headers.
+- Card generator with a 3D reveal animation and per-type artwork, supporting Pokémon, Star Wars, Dragon Ball, Minecraft, The Witcher 3, and Harry Potter (plus the base set and custom uploads).
+- Personal card collection stored locally in the browser (IndexedDB), with albums, quantities, QR codes, and achievement/XP progression.
 
 ## Technologies
 
@@ -81,15 +83,39 @@ API requests can be reviewed through the generated OpenAPI interface:
 
 - Documentation UI: [http://localhost:8000/docs/api](http://localhost:8000/docs/api)
 - OpenAPI JSON: [http://localhost:8000/docs/api.json](http://localhost:8000/docs/api.json)
+
+## Cards
+
+The card generator lives at `/cards/list`. Type the source name into the card name field (or pick one in the "Obtener desde API" dialog) to generate a random card:
+
+| Name typed | Internal type | Source |
+| --- | --- | --- |
+| `pokemon` | `pokemon` | PokeAPI |
+| `starwars` | `starwars` | Star Wars Databank |
+| `dragonball` | `dragonball` | Dragon Ball API |
+| `minecraft` | `minecraft` | MC-Craft + translation |
+| `witcher3` | `witcher3` | Local set `resources/data/witcher3.php` via `GET /witcher3/random` |
+| `harrypotter` | `harrypotter` | Local set `resources/data/harrypotter.php` via `GET /harrypotter/random` |
+| any other text | `default` | Local base set |
+| uploaded image | `personal` | User-provided image |
+
+Cards can be added to a collection, which is persisted in the browser via IndexedDB. The album at `/album` displays collections with type/category filters, quantities, and QR codes. Achievements and XP are recorded server-side through `/achievements/events`.
+
 ## Testing
 
-Run the test suite from the project root directory:
+Run the PHP test suite from the project root directory:
 
 ```bash
 composer test
 ```
 
 The PHPUnit configuration uses an in-memory SQLite database for testing.
+
+Run the JavaScript unit tests (roulette and album services) with:
+
+```bash
+npm test
+```
 
 ## Author
 
