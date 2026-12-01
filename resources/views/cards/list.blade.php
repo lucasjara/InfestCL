@@ -1843,14 +1843,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             resetImageAdjustment();
     // Efecto 3D interactivo en «Tu carta obtenida».
-    function tryAttachTilt() {
-        const card3d = document.querySelector('.generated-card.card-3d');
-        if (card3d && window.InfestCardTilt) {
-            window.InfestCardTilt.attach(card3d);
-        } else {
-            setTimeout(tryAttachTilt, 50);
-        }
-    }
     tryAttachTilt();
 
     updatePreview();
@@ -2064,10 +2056,15 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
     });
 
+    let cardTiltInstance = null;
     function tryAttachTilt() {
         const card3d = document.querySelector('.generated-card.card-3d');
         if (card3d && window.InfestCardTilt) {
-            window.InfestCardTilt.attach(card3d);
+            if (cardTiltInstance) {
+                cardTiltInstance.destroy();
+                cardTiltInstance = null;
+            }
+            cardTiltInstance = window.InfestCardTilt.attach(card3d);
         } else {
             setTimeout(tryAttachTilt, 50);
         }
