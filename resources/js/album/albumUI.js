@@ -6,9 +6,16 @@ import {
 } from './services/index.js';
 import { albumStorageAdapter } from './storageConfig.js';
 
+const objectUrlCache = new WeakMap();
+
 function createCardImage(card) {
     if (card.image instanceof Blob) {
-        return URL.createObjectURL(card.image);
+        let url = objectUrlCache.get(card.image);
+        if (!url) {
+            url = URL.createObjectURL(card.image);
+            objectUrlCache.set(card.image, url);
+        }
+        return url;
     }
 
     if (typeof card.image === 'string') {
