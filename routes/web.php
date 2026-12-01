@@ -93,12 +93,12 @@ Route::prefix('app')->name('app.')->group(function () {
 
 Route::get('/login', function () {
     return redirect()->route('auth.google');
-})->middleware('throttle:10,1')->name('login');
+})->middleware('throttle:google-auth')->name('login');
 
 Route::get('/auth/google/redirect', [
     GoogleAuthController::class,
     'redirect'
-])->middleware('throttle:10,1')->name('auth.google');
+])->middleware('throttle:google-auth')->name('auth.google');
 
 Route::get('/auth/google/callback', [
     GoogleAuthController::class,
@@ -128,6 +128,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/achievements/events', [
         AchievementProgressController::class,
         'store'
-    ])->middleware('throttle:30,1')
+    ])->middleware('throttle:achievements')
       ->name('achievements.events.store');
 });
