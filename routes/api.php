@@ -17,6 +17,12 @@ Route::middleware([
         );
     });
 
+    Route::get('/witcher3', function () {
+        return response()->json(
+            require resource_path('data/witcher3.php')
+        );
+    });
+
     Route::get('/questions', function () {
         $questions = require resource_path('data/questions.php');
         shuffle($questions);

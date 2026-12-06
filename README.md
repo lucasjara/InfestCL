@@ -77,6 +77,7 @@ The application exposes a small public API under `/api`:
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/events` | Returns the public INFEST and INFEST Night Party events catalog. |
+| `GET` | `/api/witcher3` | Returns the full list of The Witcher 3 characters (local set). |
 | `POST` | `/api/tournaments` | Generates a single-elimination tournament bracket from participant and prize data. |
 
 API requests can be reviewed through the generated OpenAPI interface:
