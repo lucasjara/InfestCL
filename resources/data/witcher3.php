@@ -615,7 +615,7 @@ return [
         'description'=> 'Hijo del rey Bran y Birna Bran, atrapado en las intrigas políticas de su madre.',
         'category'=> 'noble',
         'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/f/f2/The_Witcher_3-_Wild_Hunt_-_Conclusion_-8_-_Ruler_of_Skellige_-_Svanrige_Tuirseach/revision/latest?cb=20160823101734',
+        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/6/69/Tw3_journal_svanrige.png/revision/latest?cb=20160823101811',
         'attributes'=> [
         'race'=> 'humano',
         'affiliation'=> 'Clan Tuirseach',
@@ -814,23 +814,6 @@ return [
         'race'=> 'humano',
         'affiliation'=> 'Clan an Hindar',
         'content_pack'=> 'base_game'
-        ],
-    ],
-    [
-        'id'=> 'witcher3-jutta-an-dimun',
-        'type'=> 'witcher3',
-        'name'=> 'Jutta an Dimun',
-        'description'=> 'Renombrada escudera de Skellige en Faroe que desafía a Geralt a un duelo.',
-        'category'=> 'soldier',
-        'level'=> null,
-        'imageUrl'=> 'https://static.wikia.nocookie.net/witcher/images/6/6d/Tw3_jutta_an_dimun.png/revision/latest?cb=20181117041449',
-        'attributes'=> [
-        'race'=> 'humano',
-        'affiliation'=> 'Clan Dimun',
-        'content_pack'=> 'base_game',
-        'aliases'=> [
-            'Doncella de Hierro'
-        ]
         ],
     ],
     [
