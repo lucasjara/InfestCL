@@ -52,10 +52,33 @@
         font: inherit;
     }
 
-    .biblioteca-types {
+    .biblioteca-categories,
+    .biblioteca-generations,
+    .biblioteca-poketypes {
         display: flex;
         flex-wrap: wrap;
-        gap: .5rem;
+        gap: .4rem;
+    }
+
+    .biblioteca-category,
+    .biblioteca-generation,
+    .biblioteca-poketype {
+        padding: .35rem .7rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--muted);
+        font-size: .75rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .biblioteca-category.is-active,
+    .biblioteca-generation.is-active,
+    .biblioteca-poketype.is-active {
+        border-color: var(--violet);
+        background: var(--violet);
+        color: #fff;
     }
 
     .biblioteca-type {
@@ -177,6 +200,9 @@
         <div class="biblioteca-toolbar">
             <input type="search" id="biblioteca-search" class="biblioteca-search" placeholder="Buscar por nombre…" autocomplete="off" />
             <div class="biblioteca-types" id="biblioteca-types"></div>
+            <div class="biblioteca-generations" id="biblioteca-generations"></div>
+            <div class="biblioteca-poketypes" id="biblioteca-poketypes"></div>
+            <div class="biblioteca-categories" id="biblioteca-categories"></div>
         </div>
 
         <p id="biblioteca-status" class="biblioteca-status">Cargando…</p>
@@ -192,6 +218,9 @@
             const status = document.getElementById('biblioteca-status');
             const search = document.getElementById('biblioteca-search');
             const typesEl = document.getElementById('biblioteca-types');
+            const categoriesEl = document.getElementById('biblioteca-categories');
+            const generationsEl = document.getElementById('biblioteca-generations');
+            const pokeTypesEl = document.getElementById('biblioteca-poketypes');
             const loadMoreBtn = document.getElementById('biblioteca-loadmore');
 
             const PAGE_SIZE = 60;
@@ -199,6 +228,9 @@
             let filtered = [];
             let shown = 0;
             let currentType = 'pokemon';
+            let currentCategory = 'all';
+            let currentGeneration = 'all';
+            let currentPokeType = 'all';
 
             const types = [
                 { value: 'pokemon', label: 'Pokémon' },
@@ -229,23 +261,56 @@
                 return m ? m[1] : null;
             }
 
+            const POKEMON_TYPES = ['normal','fighting','flying','poison','ground','rock','bug','ghost','steel','fire','water','grass','electric','psychic','ice','dragon','dark','fairy'];
+
+            function pokemonGeneration(id) {
+                const n = Number(id);
+                if (n <= 151) return 'Gen 1';
+                if (n <= 251) return 'Gen 2';
+                if (n <= 386) return 'Gen 3';
+                if (n <= 493) return 'Gen 4';
+                if (n <= 649) return 'Gen 5';
+                if (n <= 721) return 'Gen 6';
+                if (n <= 809) return 'Gen 7';
+                if (n <= 905) return 'Gen 8';
+                if (n <= 1025) return 'Gen 9';
+                return 'Otra';
+            }
+
             async function loadPokemon() {
                 status.textContent = 'Cargando Pokémon…';
                 grid.innerHTML = '';
                 allItems = [];
                 try {
-                    const res = await fetch('https://pokeapi.co/api/v2/pokemon?limit=10000');
-                    if (!res.ok) throw new Error('No se pudo consultar la API de Pokémon');
-                    const data = await res.json();
+                    const [listRes, ...typeRes] = await Promise.all([
+                        fetch('https://pokeapi.co/api/v2/pokemon?limit=10000'),
+                        ...POKEMON_TYPES.map(t => fetch(`https://pokeapi.co/api/v2/type/${t}`)),
+                    ]);
+                    if (!listRes.ok) throw new Error('No se pudo consultar la API de Pokémon');
+                    const data = await listRes.json();
+                    const typeMap = {};
+                    const typeData = await Promise.all(typeRes.map(r => r.ok ? r.json() : null));
+                    typeData.forEach((d, i) => {
+                        if (!d) return;
+                        (d.pokemon || []).forEach(p => {
+                            const name = p.pokemon.name;
+                            if (!typeMap[name]) typeMap[name] = [];
+                            typeMap[name].push(POKEMON_TYPES[i]);
+                        });
+                    });
+
                     allItems = (data.results || []).map(r => {
                         const id = idFromUrl(r.url);
                         return {
                             id,
                             name: r.name,
                             image: id ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png` : null,
+                            category: null,
+                            generation: id ? pokemonGeneration(id) : null,
+                            pokeTypes: typeMap[r.name] || [],
                             raw: { id, name: r.name, url: r.url },
                         };
-                    }).filter(x => x.id);
+                    }).filter(x => x.id && x.image);
                     applyFilter();
                 } catch (e) {
                     status.textContent = 'Error al cargar: ' + (e.message || e);
@@ -264,8 +329,9 @@
                         id: c.id,
                         name: c.name,
                         image: c.image,
+                        category: c.race || 'Otro',
                         raw: c,
-                    }));
+                    })).filter(x => x.image);
                     applyFilter();
                 } catch (e) {
                     status.textContent = 'Error al cargar: ' + (e.message || e);
@@ -297,8 +363,10 @@
                             id: m.id,
                             name: m.name,
                             image: `https://mc-api.bisai.dev/v1/mobs/${slug}/image.png`,
+                            category: m.category || m.type || 'Otro',
                             raw: m,
-                        }));
+                        }))
+                        .filter(x => x.image);
                     applyFilter();
                 } catch (e) {
                     status.textContent = 'Error al cargar: ' + (e.message || e);
@@ -317,17 +385,83 @@
                         id: c.id,
                         name: c.name,
                         image: c.imageUrl,
+                        category: c.category || 'Otro',
                         raw: c,
-                    }));
+                    })).filter(x => x.image);
                     applyFilter();
                 } catch (e) {
                     status.textContent = 'Error al cargar: ' + (e.message || e);
                 }
             }
 
+            function renderCategories() {
+                const cats = ['Todos'].concat([...new Set(allItems.map(x => x.category).filter(Boolean))].sort());
+                if (cats.length <= 1 || allItems.every(x => x.category === null)) {
+                    categoriesEl.innerHTML = '';
+                    return;
+                }
+                categoriesEl.innerHTML = cats.map(c => `
+                    <button type="button" class="biblioteca-category ${c === (currentCategory === 'all' ? 'Todos' : currentCategory) ? 'is-active' : ''}"
+                        data-cat="${c}">${c}</button>
+                `).join('');
+                categoriesEl.querySelectorAll('.biblioteca-category').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const v = btn.dataset.cat;
+                        currentCategory = (v === 'Todos') ? 'all' : v;
+                        renderCategories();
+                        applyFilter();
+                    });
+                });
+            }
+
+            function renderGenerations() {
+                if (currentType !== 'pokemon') { generationsEl.innerHTML = ''; return; }
+                const gens = ['Todos'].concat([...new Set(allItems.map(x => x.generation).filter(Boolean))].sort());
+                if (gens.length <= 1) { generationsEl.innerHTML = ''; return; }
+                generationsEl.innerHTML = gens.map(g => `
+                    <button type="button" class="biblioteca-generation ${g === (currentGeneration === 'all' ? 'Todos' : currentGeneration) ? 'is-active' : ''}"
+                        data-gen="${g}">${g}</button>
+                `).join('');
+                generationsEl.querySelectorAll('.biblioteca-generation').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const v = btn.dataset.gen;
+                        currentGeneration = (v === 'Todos') ? 'all' : v;
+                        renderGenerations();
+                        applyFilter();
+                    });
+                });
+            }
+
+            function renderPokeTypes() {
+                if (currentType !== 'pokemon') { pokeTypesEl.innerHTML = ''; return; }
+                const pts = ['Todos'].concat([...new Set(allItems.flatMap(x => x.pokeTypes || []))].sort());
+                if (pts.length <= 1) { pokeTypesEl.innerHTML = ''; return; }
+                pokeTypesEl.innerHTML = pts.map(t => `
+                    <button type="button" class="biblioteca-poketype ${t === (currentPokeType === 'all' ? 'Todos' : currentPokeType) ? 'is-active' : ''}"
+                        data-pt="${t}">${t}</button>
+                `).join('');
+                pokeTypesEl.querySelectorAll('.biblioteca-poketype').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const v = btn.dataset.pt;
+                        currentPokeType = (v === 'Todos') ? 'all' : v;
+                        renderPokeTypes();
+                        applyFilter();
+                    });
+                });
+            }
+
             function applyFilter() {
+                renderCategories();
+                renderGenerations();
+                renderPokeTypes();
                 const q = (search.value || '').trim().toLowerCase();
-                filtered = q ? allItems.filter(x => String(x.name).toLowerCase().includes(q)) : allItems;
+                filtered = allItems.filter(x => {
+                    if (currentCategory !== 'all' && x.category !== currentCategory) return false;
+                    if (currentGeneration !== 'all' && x.generation !== currentGeneration) return false;
+                    if (currentPokeType !== 'all' && !(x.pokeTypes || []).includes(currentPokeType)) return false;
+                    if (q && !String(x.name).toLowerCase().includes(q)) return false;
+                    return true;
+                });
                 grid.innerHTML = '';
                 shown = 0;
                 if (filtered.length === 0) {
@@ -369,7 +503,9 @@
 
             async function showDetail(item) {
                 const raw = item.raw || {};
-                let html = `<div style="text-align:left"><img src="${item.image || ''}" alt="${item.name}" style="width:120px;height:120px;object-fit:contain;margin:0 auto 1rem;display:block" onerror="this.onerror=null;this.src='/images/cards/dragon-astral.webp';" />`;
+                let html = `<div style="display:flex;gap:1.25rem;align-items:flex-start;text-align:left">
+                    <div style="flex:0 0 240px"><img src="${item.image || ''}" alt="${item.name}" style="width:240px;height:240px;object-fit:contain;" onerror="this.onerror=null;this.src='/images/cards/dragon-astral.webp';" /></div>
+                    <div style="flex:1;min-width:0">`;
                 if (currentType === 'pokemon') {
                     try {
                         const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${item.id}`);
@@ -410,17 +546,21 @@
                         ${raw.attributes && raw.attributes.affiliation ? `<p><strong>Afiliación:</strong> ${raw.attributes.affiliation}</p>` : ''}
                         ${raw.description ? `<p style="margin-top:.75rem;font-size:.9rem">${raw.description}</p>` : ''}`;
                 }
-                html += '</div>';
+                html += '</div></div>';
                 window.Swal.fire({
                     title: `${item.name}`,
                     html,
                     background: '#18181b',
                     color: '#f4f4f5',
+                    width: '720px',
                     confirmButtonText: 'Cerrar',
                 });
             }
 
             function loadCurrent() {
+                currentCategory = 'all';
+                currentGeneration = 'all';
+                currentPokeType = 'all';
                 grid.classList.toggle('is-compact', currentType === 'dragonball');
                 if (currentType === 'pokemon') loadPokemon();
                 else if (currentType === 'dragonball') loadDragonBall();
