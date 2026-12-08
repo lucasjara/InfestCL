@@ -26,6 +26,10 @@ Route::middleware('throttle:120,1')->group(function () {
     Route::view('/cards/list', 'cards.list')
         ->name('cards.list');
 
+
+    Route::view('/biblioteca', 'biblioteca.index')
+        ->name('biblioteca.index');
+
     Route::get('/witcher3/random', function () {
         $characters = require resource_path('data/witcher3.php');
         return response()->json($characters[array_rand($characters)]);
