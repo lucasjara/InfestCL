@@ -5,7 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test": "node --test resources/js/roulette/*.test.js"
+        "test": "node --test resources/js/roulette/*.test.js resources/js/album/services/*.test.js"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

@@ -26,6 +26,10 @@ Route::middleware('throttle:120,1')->group(function () {
     Route::view('/cards/list', 'cards.list')
         ->name('cards.list');
 
+
+    Route::view('/biblioteca', 'biblioteca.index')
+        ->name('biblioteca.index');
+
     Route::get('/witcher3/random', function () {
         $characters = require resource_path('data/witcher3.php');
         return response()->json($characters[array_rand($characters)]);
@@ -93,12 +97,12 @@ Route::prefix('app')->name('app.')->group(function () {
 
 Route::get('/login', function () {
     return redirect()->route('auth.google');
-})->middleware('throttle:10,1')->name('login');
+})->middleware('throttle:google-auth')->name('login');
 
 Route::get('/auth/google/redirect', [
     GoogleAuthController::class,
     'redirect'
-])->middleware('throttle:10,1')->name('auth.google');
+])->middleware('throttle:google-auth')->name('auth.google');
 
 Route::get('/auth/google/callback', [
     GoogleAuthController::class,
@@ -128,6 +132,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/achievements/events', [
         AchievementProgressController::class,
         'store'
-    ])->middleware('throttle:30,1')
+    ])->middleware('throttle:achievements')
       ->name('achievements.events.store');
 });
