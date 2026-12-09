@@ -178,7 +178,7 @@
             <x-experience-card
                 title="Biblioteca"
                 description="Consulta toda la información de los elementos usados para crear cartas. Comienza con Pokémon."
-                :image="asset('images/experiences/infest_creation_card.png')"
+                :image="asset('images/experiences/infest_biblioteca.png')"
                 alt="Biblioteca de cartas INFEST"
                 :href="route('biblioteca.index')"
                 action="Abrir biblioteca"
