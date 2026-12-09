@@ -1,7 +1,8 @@
 <?php
 
-use App\Http\Controllers\TournamentController;
 use App\Http\Controllers\CardController;
+use App\Http\Controllers\ChatController;
+use App\Http\Controllers\TournamentController;
 use App\Http\Middleware\PublicApiHeaders;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,8 @@ Route::middleware([
             'results' => $selected,
         ]);
     });
+
+    Route::post('/chat', [ChatController::class, 'chat']);
 
     Route::post('/tournaments', [
         TournamentController::class,

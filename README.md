@@ -17,6 +17,8 @@ INFEST Chile organizes and promotes events and parties. Through INFEST Night Par
 - API rate limiting, public cache headers, and security response headers.
 - Card generator with a 3D reveal animation and per-type artwork, supporting Pokémon, Star Wars, Dragon Ball, Minecraft, The Witcher 3, and Harry Potter (plus the base set and custom uploads).
 - Personal card collection stored locally in the browser (IndexedDB), with albums, quantities, QR codes, and achievement/XP progression.
+- Biblioteca: interactive catalog of Pokémon, Dragon Ball, Minecraft, The Witcher 3 and Harry Potter characters, with search, filters and detail modals.
+- Chatbot (Gemini) on the Biblioteca: floating widget with RAG over the Witcher 3 catalog, collection scoping, conversation persistence in MariaDB, and guided character lookup flow.
 
 ## Technologies
 
@@ -47,6 +49,8 @@ composer setup
 The `composer setup` command installs PHP and JavaScript dependencies, creates the `.env` file from `.env.example` if it does not already exist, generates the application key, runs database migrations, and builds the frontend assets for production.
 
 You can customize your local configuration in `.env`. Do not share this file or commit it to the repository.
+
+For the Biblioteca chatbot, set `GEMINI_API_KEY` and optionally `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) in `.env`.
 
 ## Local Development
 

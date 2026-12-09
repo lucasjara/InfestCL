@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Contracts\ChatServiceInterface;
+use App\Services\GeminiChatService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -11,7 +13,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(ChatServiceInterface::class, GeminiChatService::class);
     }
 
     public function boot(): void
@@ -20,17 +22,15 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(
                 max(1, (int) config('api.rate_limit', 60))
             )
-            ->by($request->ip())
-            ->response(fn (Request $request, array $headers) =>
-                $this->rateLimitResponse($headers)
-            );
+                ->by($request->ip())
+                ->response(fn (Request $request, array $headers) => $this->rateLimitResponse($headers)
+                );
         });
 
         RateLimiter::for('uploads', function (Request $request) {
             return Limit::perMinute(5)
                 ->by($request->ip())
-                ->response(fn (Request $request, array $headers) =>
-                    $this->rateLimitResponse($headers)
+                ->response(fn (Request $request, array $headers) => $this->rateLimitResponse($headers)
                 );
         });
 
