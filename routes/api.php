@@ -45,7 +45,7 @@ Route::middleware([
 
 });
 
-// Image uploads
+// AI card generation (outside public-api throttle for testing)
 Route::middleware([
     PublicApiHeaders::class,
     'throttle:uploads',
@@ -55,5 +55,7 @@ Route::middleware([
         CardController::class,
         'uploadImage',
     ]);
+
+    Route::post('/cards/generate-ai', [CardController::class, 'generateAI']);
 
 });

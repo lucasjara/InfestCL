@@ -1950,23 +1950,66 @@ document.addEventListener('DOMContentLoaded', () => {
     elements.previewImage.addEventListener('pointerup', finishImageDrag);
     elements.previewImage.addEventListener('pointercancel', finishImageDrag);
 
-    // Botón IA aún no funcional (placeholder).
+    // Botón IA: generar descripción y stats con Gemini
     document.querySelectorAll('.generate-button--ai').forEach((button) => {
-        button.addEventListener('click', () => {
-            if (window.Swal) {
-                window.Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: 'info',
-                    title: 'Próximamente',
-                    text: 'Esta función aún no está disponible.',
-                    showConfirmButton: false,
-                    timer: 3000,
-                    background: '#18181b',
-                    color: '#f4f4f5'
+        button.addEventListener('click', async () => {
+            const name = elements.name.value.trim();
+            if (!name) {
+                window.Swal?.fire({
+                    toast: true, position: 'top-end', icon: 'warning',
+                    title: 'Nombre requerido',
+                    text: 'Escribe un nombre para la carta antes de generar con IA.',
+                    showConfirmButton: false, timer: 3000, background: '#18181b', color: '#f4f4f5'
                 });
-            } else {
-                alert('Esta función aún no está disponible.');
+                return;
+            }
+
+            const category = elements.category.value;
+            const type = elements.name.value.trim().toLowerCase();
+
+            button.disabled = true;
+            button.innerHTML = '<span class="generate-button__main"><i data-lucide="loader" style="animation:spin 1s linear infinite"></i> Generando...</span>';
+            if (window.lucide) window.lucide.createIcons({ icons: window.lucide.icons });
+
+            try {
+                const res = await fetch('/api/cards/generate-ai', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ name, category, type }),
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) throw new Error(data.error || 'Error al generar');
+
+                elements.description.value = data.description;
+                elements.description.dispatchEvent(new Event('input'));
+                elements.category.value = data.category;
+                elements.level.value = data.level;
+
+                if (data.image_url) {
+                    elements.previewImage.src = data.image_url;
+                }
+
+                const counter = document.getElementById('description-counter');
+                if (counter) counter.textContent = `${data.description.length} / 120`;
+
+                window.Swal?.fire({
+                    toast: true, position: 'top-end', icon: 'success',
+                    title: '¡Generado!',
+                    text: 'Descripción y stats creados con IA.',
+                    showConfirmButton: false, timer: 2500, background: '#18181b', color: '#f4f4f5'
+                });
+            } catch (e) {
+                window.Swal?.fire({
+                    toast: true, position: 'top-end', icon: 'error',
+                    title: 'Error',
+                    text: e.message,
+                    showConfirmButton: false, timer: 3000, background: '#18181b', color: '#f4f4f5'
+                });
+            } finally {
+                button.disabled = false;
+                button.innerHTML = '<span class="generate-button__main"><i data-lucide="bot"></i> Generar con IA</span><small>Crea contenido dinámico<br>con inteligencia artificial</small>';
+                if (window.lucide) window.lucide.createIcons({ icons: window.lucide.icons });
             }
         });
     });
