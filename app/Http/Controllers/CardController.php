@@ -25,7 +25,7 @@ class CardController extends Controller
 
         $extension = $image->extension();
 
-        $filename = Str::uuid() . '.' . $extension;
+        $filename = Str::uuid().'.'.$extension;
 
         $path = $image->storeAs(
             'cards',
@@ -51,47 +51,61 @@ class CardController extends Controller
         $category = $validated['category'] ?? '';
         $type = $validated['type'] ?? '';
 
-        $apiKey = env('GEMINI_API_KEY');
-        if (!$apiKey) {
+        $apiKey = (string) config('services.gemini.api_key');
+        if (! $apiKey) {
             return response()->json(['success' => false, 'error' => 'GEMINI_API_KEY no configurada'], 503);
         }
 
-        $model = env('GEMINI_MODEL', 'gemini-3.5-flash-lite');
+        $model = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
+        $caBundle = config('services.gemini.ca_bundle');
+        $geminiRequest = Http::timeout(30);
+
+        if (is_string($caBundle) && $caBundle !== '') {
+            if (! is_file($caBundle) || ! is_readable($caBundle)) {
+                return response()->json(['success' => false, 'error' => 'Bundle CA de Gemini no válido'], 503);
+            }
+
+            $geminiRequest = $geminiRequest->withOptions(['verify' => $caBundle]);
+        }
 
         $prompt = "Genera una descripción épica y concisa (máximo 120 caracteres) para una carta de juego llamada \"{$name}\"";
-        if ($category) $prompt .= " de categoría {$category}";
-        if ($type) $prompt .= " de tipo {$type}";
-        $prompt .= ". Estilo fantasy/TCG. Solo devuelve la descripción, sin comillas ni prefijos.";
+        if ($category) {
+            $prompt .= " de categoría {$category}";
+        }
+        if ($type) {
+            $prompt .= " de tipo {$type}";
+        }
+        $prompt .= '. Estilo fantasy/TCG. Solo devuelve la descripción, sin comillas ni prefijos.';
 
         try {
-            $response = Http::withoutVerifying()->timeout(30)->post(
+            $response = $geminiRequest->post(
                 "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}",
                 [
                     'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
                 ]
             );
 
-            if (!$response->successful()) {
-                throw new \Exception('Error al consultar Gemini: ' . $response->body());
+            if (! $response->successful()) {
+                throw new \Exception('Error al consultar Gemini: '.$response->body());
             }
 
             $data = $response->json();
             $description = trim($data['candidates'][0]['content']['parts'][0]['text'] ?? '', "\"' \n\r\t");
             if (mb_strlen($description) > 120) {
-                $description = mb_substr($description, 0, 117) . '...';
+                $description = mb_substr($description, 0, 117).'...';
             }
         } catch (\Throwable $e) {
-            $description = "Una carta legendaria con poderes misteriosos esperando ser descubiertos.";
+            $description = 'Una carta legendaria con poderes misteriosos esperando ser descubiertos.';
         }
 
         $imagePrompt = "TCG card art, fantasy character, {$name}, {$category}, epic style, detailed, vibrant, game card illustration";
         $imageUrl = null;
         try {
             $imageResponse = Http::withoutVerifying()->timeout(60)->get(
-                "https://image.pollinations.ai/prompt/" . urlencode($imagePrompt)
+                'https://image.pollinations.ai/prompt/'.urlencode($imagePrompt)
             );
             if ($imageResponse->successful()) {
-                $imageUrl = "https://image.pollinations.ai/prompt/" . urlencode($imagePrompt);
+                $imageUrl = 'https://image.pollinations.ai/prompt/'.urlencode($imagePrompt);
             }
         } catch (\Throwable $e) {
             // Image generation is optional; continue without image
@@ -155,6 +169,7 @@ class CardController extends Controller
         ];
 
         $list = $categories[strtolower($type ?? '')] ?? ['magic', 'fire', 'water', 'nature', 'dark', 'light'];
+
         return $list[array_rand($list)];
     }
 }

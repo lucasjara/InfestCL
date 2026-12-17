@@ -277,6 +277,73 @@
         border-color: #0ea5e9;
     }
 
+    .generate-button--ai.is-loading {
+        cursor: wait;
+        opacity: 0.82;
+    }
+
+    .generate-button--ai.is-loading .generate-ai-tooltip {
+        opacity: 0;
+        visibility: hidden;
+    }
+
+    .generate-ai-loading-spinner {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 18px;
+        border: 2px solid rgba(255, 255, 255, 0.38);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: generate-ai-spin 0.75s linear infinite;
+    }
+
+    @keyframes generate-ai-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .generate-button--ai .generate-ai-tooltip {
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 10px);
+        z-index: 20;
+        width: max-content;
+        max-width: 280px;
+        transform: translate(-50%, 6px);
+        padding: 0.55rem 0.75rem;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 0.65rem;
+        background: #18181b;
+        color: #fff;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+        font-size: 0.78rem;
+        line-height: 1.35;
+        text-align: center;
+        white-space: normal;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+    }
+
+    .generate-button--ai .generate-ai-tooltip::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 100%;
+        transform: translateX(-50%);
+        border: 6px solid transparent;
+        border-top-color: #18181b;
+    }
+
+    .generate-button--ai:hover .generate-ai-tooltip,
+    .generate-button--ai:focus-visible .generate-ai-tooltip {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(-50%, 0);
+    }
+
     .generate-button--api {
         background: #22c55e;
         color: #fff;
@@ -634,12 +701,15 @@
                         </span>
                         <small>Genera una carta<br>con los datos ingresados</small>
                     </button>
-                    <button type="button" class="generate-button generate-button--ai">
+                    <button type="button" class="generate-button generate-button--ai" aria-describedby="generate-ai-tooltip">
                         <span class="generate-button__main">
                             <i data-lucide="bot"></i>
                             Generar con IA
                         </span>
                         <small>Crea contenido dinámico<br>con inteligencia artificial</small>
+                        <span id="generate-ai-tooltip" class="generate-ai-tooltip" role="tooltip">
+                            Con el "Nombre de la carta" se obtendrá el resto de los datos
+                        </span>
                     </button>
                     <button type="button" class="generate-button generate-button--api">
                         <span class="generate-button__main">
@@ -1085,6 +1155,46 @@ document.addEventListener('DOMContentLoaded', () => {
         level: 5,
         image: 'images/cards/dragon-astral.webp'
     };
+
+    function updateAiButtonTooltip() {
+        const tooltip = document.getElementById('generate-ai-tooltip');
+        if (!tooltip) {
+            return;
+        }
+
+        const name = elements.name.value.trim() || 'esta carta';
+        tooltip.textContent = `Con el "${name}" se obtendrá el resto de los datos`;
+    }
+
+    function setAiButtonLoading(button) {
+        button.classList.add('is-loading');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.innerHTML = `
+            <span class="generate-button__main" role="status" aria-live="polite">
+                <span class="generate-ai-loading-spinner" aria-hidden="true"></span>
+                Generando...
+            </span>
+            <span id="generate-ai-tooltip" class="generate-ai-tooltip" role="tooltip"></span>
+        `;
+        updateAiButtonTooltip();
+    }
+
+    function setAiButtonReady(button) {
+        button.classList.remove('is-loading');
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.innerHTML = `
+            <span class="generate-button__main">
+                <i data-lucide="bot"></i>
+                Generar con IA
+            </span>
+            <small>Crea contenido dinámico<br>con inteligencia artificial</small>
+            <span id="generate-ai-tooltip" class="generate-ai-tooltip" role="tooltip"></span>
+        `;
+        updateAiButtonTooltip();
+        if (window.lucide) window.lucide.createIcons({ icons: window.lucide.icons });
+    }
 
     function dispatchCardReady() {
         document.dispatchEvent(new CustomEvent('infest:card-ready', {
@@ -1854,7 +1964,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Actualizar la carta al modificar los campos manualmente.
-    elements.name.addEventListener('input', updatePreview);
+    elements.name.addEventListener('input', () => {
+        updatePreview();
+        updateAiButtonTooltip();
+    });
     elements.description.addEventListener('input', updatePreview);
     elements.category.addEventListener('change', updatePreview);
     elements.level.addEventListener('input', updatePreview);
@@ -1967,9 +2080,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const category = elements.category.value;
             const type = elements.name.value.trim().toLowerCase();
 
-            button.disabled = true;
-            button.innerHTML = '<span class="generate-button__main"><i data-lucide="loader" style="animation:spin 1s linear infinite"></i> Generando...</span>';
-            if (window.lucide) window.lucide.createIcons({ icons: window.lucide.icons });
+            setAiButtonLoading(button);
 
             try {
                 const res = await fetch('/api/cards/generate-ai', {
@@ -1990,6 +2101,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     elements.previewImage.src = data.image_url;
                 }
 
+                currentCard = {
+                    ...currentCard,
+                    description: data.description,
+                    category: data.category,
+                    level: data.level,
+                    ...(data.image_url ? { image: data.image_url } : {}),
+                };
+                dispatchCardReady();
+
                 const counter = document.getElementById('description-counter');
                 if (counter) counter.textContent = `${data.description.length} / 120`;
 
@@ -2007,9 +2127,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showConfirmButton: false, timer: 3000, background: '#18181b', color: '#f4f4f5'
                 });
             } finally {
-                button.disabled = false;
-                button.innerHTML = '<span class="generate-button__main"><i data-lucide="bot"></i> Generar con IA</span><small>Crea contenido dinámico<br>con inteligencia artificial</small>';
-                if (window.lucide) window.lucide.createIcons({ icons: window.lucide.icons });
+                setAiButtonReady(button);
             }
         });
     });
