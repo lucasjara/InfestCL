@@ -17,7 +17,7 @@ class SecurityHeaders
 
         $response->headers->set(
             'Referrer-Policy',
-            'strict-origin-when-cross-origin'
+            'no-referrer'
         );
 
         $response->headers->set(

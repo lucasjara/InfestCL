@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - deploy/production
+  pull_request:
+    branches:
+      - deploy/production
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP and frontend checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Copy environment file
+        run: cp .env.example .env
+
+      - name: Install PHP dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Generate application key
+        run: php artisan key:generate --ansi
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Run PHP tests
+        run: php artisan test --compact
+
+      - name: Run album JavaScript tests
+        run: node --test resources/js/album/services/*.test.js
