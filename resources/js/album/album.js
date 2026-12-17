@@ -8,6 +8,11 @@ export function initializeAlbumPage() {
         return;
     }
 
+    if (page.dataset.albumInitialized === 'true') {
+        return;
+    }
+    page.dataset.albumInitialized = 'true';
+
     collectionService.getCollections().catch((error) => {
         console.error('No fue posible abrir INFEST Collection.', error);
     });
