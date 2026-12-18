@@ -177,6 +177,87 @@
         cursor: pointer;
     }
 
+    .biblioteca-sentinel {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 60px;
+        margin-top: 1rem;
+    }
+
+    .biblioteca-sentinel-loader {
+        width: 28px;
+        height: 28px;
+        border: 3px solid var(--line);
+        border-top-color: var(--violet);
+        border-radius: 50%;
+        animation: biblioteca-spin .8s linear infinite;
+    }
+
+    .biblioteca-sentinel-loader[hidden] {
+        display: none;
+    }
+
+    @keyframes biblioteca-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .biblioteca-view-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        color: var(--ink);
+        cursor: pointer;
+        transition: border-color .15s, background .15s, color .15s;
+        margin-left: auto;
+    }
+
+    .biblioteca-view-toggle:hover {
+        border-color: var(--violet);
+        color: var(--violet);
+    }
+
+    .biblioteca-view-toggle[aria-pressed="true"] .icon-grid {
+        display: none;
+    }
+
+    .biblioteca-view-toggle[aria-pressed="true"] .icon-list {
+        display: block;
+    }
+
+    .biblioteca-view-toggle[aria-pressed="false"] .icon-grid {
+        display: block;
+    }
+
+    .biblioteca-view-toggle[aria-pressed="false"] .icon-list {
+        display: none;
+    }
+
+    .biblioteca-grid.is-expanded {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
+
+    .biblioteca-grid.is-expanded .biblioteca-card-image img {
+        width: 120px;
+        height: 120px;
+        max-width: 120px;
+        max-height: 120px;
+        object-fit: contain;
+    }
+
+    .biblioteca-grid.is-expanded .biblioteca-card-body {
+        padding: 1rem;
+    }
+
+    .biblioteca-grid.is-expanded .biblioteca-card-name {
+        font-size: 1rem;
+    }
+
     .biblioteca-grid.is-compact {
         grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     }
@@ -699,11 +780,17 @@
             <div class="biblioteca-generations" id="biblioteca-generations"></div>
             <div class="biblioteca-poketypes" id="biblioteca-poketypes"></div>
             <div class="biblioteca-categories" id="biblioteca-categories"></div>
+            <button type="button" id="biblioteca-view-toggle" class="biblioteca-view-toggle" aria-label="Cambiar vista" aria-pressed="false" title="Vista compacta/expandida">
+                <svg class="icon-grid" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <svg class="icon-list" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" hidden><rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/></svg>
+            </button>
         </div>
 
         <p id="biblioteca-status" class="biblioteca-status">Cargando…</p>
         <div id="biblioteca-grid" class="biblioteca-grid"></div>
-        <button id="biblioteca-loadmore" class="biblioteca-loadmore" hidden>Cargar más</button>
+        <div id="biblioteca-sentinel" class="biblioteca-sentinel" aria-hidden="true">
+            <span class="biblioteca-sentinel-loader" hidden></span>
+        </div>
         <button id="chatbot-fab" class="chatbot-fab" aria-label="Abrir chat" aria-expanded="false">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         </button>
@@ -742,6 +829,23 @@
             let currentCategory = 'all';
             let currentGeneration = 'all';
             let currentPokeType = 'all';
+
+            const sentinel = document.getElementById('biblioteca-sentinel');
+            const sentinelLoader = sentinel.querySelector('.biblioteca-sentinel-loader');
+            let observer = null;
+
+            function setupInfiniteScroll() {
+                if (observer) observer.disconnect();
+                observer = new IntersectionObserver((entries) => {
+                    const entry = entries[0];
+                    if (entry.isIntersecting && shown < filtered.length) {
+                        sentinelLoader.hidden = false;
+                        renderMore();
+                        sentinelLoader.hidden = true;
+                    }
+                }, { rootMargin: '200px', threshold: 0.1 });
+                observer.observe(sentinel);
+            }
 
             const types = [
                 { value: 'pokemon', label: 'Pokémon' },
@@ -977,11 +1081,12 @@
                 shown = 0;
                 if (filtered.length === 0) {
                     status.textContent = 'Sin resultados.';
-                    loadMoreBtn.hidden = true;
+                    sentinelLoader.hidden = true;
                     return;
                 }
                 status.textContent = `${filtered.length} resultados`;
                 renderMore();
+                setupInfiniteScroll();
             }
 
             function displayId(item) {
@@ -998,7 +1103,7 @@
                     card.className = 'biblioteca-card';
                     card.innerHTML = `
                         <div class="biblioteca-card-image">
-                            <img src="${item.image || ''}" alt="${item.name}" loading="lazy" onerror="this.onerror=null;this.src='/images/cards/dragon-astral.webp';" />
+                            <img src="${item.image || ''}" alt="${item.name}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/images/cards/dragon-astral.webp';" />
                         </div>
                         <div class="biblioteca-card-body">
                             <div class="biblioteca-card-number">${displayId(item)}</div>
@@ -1009,7 +1114,6 @@
                     grid.appendChild(card);
                 });
                 shown += slice.length;
-                loadMoreBtn.hidden = shown >= filtered.length;
             }
 
             async function showDetail(item) {
@@ -1018,7 +1122,7 @@
                     ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${item.id}.png`
                     : item.image || '';
                 let html = `<div class="biblioteca-detail">
-                    <div class="biblioteca-detail-image"><img src="${detailImage}" alt="${item.name}" onerror="this.onerror=null;this.src='/images/cards/dragon-astral.webp';" /></div>
+                    <div class="biblioteca-detail-image"><img src="${detailImage}" alt="${item.name}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/images/cards/dragon-astral.webp';" /></div>
                     <div class="biblioteca-detail-copy">`;
                 if (currentType === 'pokemon') {
                     try {
@@ -1300,9 +1404,21 @@
             renderTypes();
             loadCurrent();
 
-            search.addEventListener('input', () => applyFilter());
+            // View toggle (compact/expanded)
+            const viewToggle = document.getElementById('biblioteca-view-toggle');
+            const savedView = localStorage.getItem('biblioteca-view') || 'compact';
+            grid.classList.toggle('is-expanded', savedView === 'expanded');
+            grid.classList.toggle('is-compact', savedView === 'compact');
+            viewToggle.setAttribute('aria-pressed', savedView === 'expanded');
 
-            loadMoreBtn.addEventListener('click', renderMore);
+            viewToggle.addEventListener('click', () => {
+                const isExpanded = grid.classList.toggle('is-expanded');
+                grid.classList.toggle('is-compact', !isExpanded);
+                localStorage.setItem('biblioteca-view', isExpanded ? 'expanded' : 'compact');
+                viewToggle.setAttribute('aria-pressed', isExpanded);
+            });
+
+            search.addEventListener('input', () => applyFilter());
 
             window.biblioteca = {
                 get items() { return allItems; },
