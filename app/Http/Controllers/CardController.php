@@ -45,11 +45,17 @@ class CardController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'category' => ['nullable', 'string', 'max:50'],
             'type' => ['nullable', 'string', 'max:50'],
+            'categories' => ['nullable', 'array'],
+            'categories.*' => ['string', 'max:50'],
         ]);
 
         $name = $validated['name'];
-        $category = $validated['category'] ?? '';
         $type = $validated['type'] ?? '';
+        $allowedCategories = $this->resolveAllowedCategories(
+            $validated['categories'] ?? [],
+            $type
+        );
+        $categoryList = implode(', ', $allowedCategories);
 
         $apiKey = (string) config('services.gemini.api_key');
         if (! $apiKey) {
@@ -69,14 +75,17 @@ class CardController extends Controller
         }
 
         $prompt = "Genera una descripción épica y concisa (máximo 120 caracteres) para una carta de juego llamada \"{$name}\"";
-        if ($category) {
-            $prompt .= " de categoría {$category}";
-        }
         if ($type) {
             $prompt .= " de tipo {$type}";
         }
-        $prompt .= '. Estilo fantasy/TCG. Solo devuelve la descripción, sin comillas ni prefijos.';
+        $prompt .= ". Asocia a la descripción una categoría de entre estas opciones: {$categoryList}. "
+            .'Considera también el nombre de la carta y el color asociado a cada categoría '
+            .'(por ejemplo: azul → water, rojo → fire, verde → nature, morado → magic, negro → dark). '
+            .'Responde únicamente con un objeto JSON válido con la forma '
+            .'{"description": "texto de la descripción", "category": "clave de la categoría"}, '
+            .'sin markdown, sin comillas adicionales ni texto extra.';
 
+        $rawResponse = '';
         try {
             $response = $geminiRequest->post(
                 "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}",
@@ -90,13 +99,13 @@ class CardController extends Controller
             }
 
             $data = $response->json();
-            $description = trim($data['candidates'][0]['content']['parts'][0]['text'] ?? '', "\"' \n\r\t");
-            if (mb_strlen($description) > 120) {
-                $description = mb_substr($description, 0, 117).'...';
-            }
+            $rawResponse = trim((string) ($data['candidates'][0]['content']['parts'][0]['text'] ?? ''));
         } catch (\Throwable $e) {
-            $description = 'Una carta legendaria con poderes misteriosos esperando ser descubiertos.';
+            $rawResponse = '';
         }
+
+        [$description, $category] = $this->parseAiCardResponse($rawResponse);
+        $category = $this->resolveCategory($category, $description, $name, $allowedCategories);
 
         $imagePrompt = "TCG card art, fantasy character, {$name}, {$category}, epic style, detailed, vibrant, game card illustration";
         $imageUrl = null;
@@ -117,10 +126,131 @@ class CardController extends Controller
             'success' => true,
             'description' => $description,
             'image_url' => $imageUrl,
-            'category' => $category ?: $this->suggestCategory($type),
-            'level' => random_int(3, 8),
+            'category' => $category,
+            'level' => random_int(1, 10),
             'stats' => $stats,
         ]);
+    }
+
+    private function resolveAllowedCategories(array $categories, ?string $type): array
+    {
+        $normalized = array_values(array_unique(array_filter(array_map(
+            static fn ($category) => strtolower(trim((string) $category)),
+            $categories
+        ))));
+
+        if ($normalized !== []) {
+            return $normalized;
+        }
+
+        $defaultsByType = [
+            'pokemon' => ['fire', 'water', 'nature', 'electric', 'psychic', 'metal', 'dark', 'light'],
+            'starwars' => ['dark', 'light', 'magic'],
+            'dragonball' => ['fire', 'electric', 'light', 'magic'],
+            'minecraft' => ['earth', 'nature', 'metal', 'dark'],
+            'witcher3' => ['dark', 'magic', 'nature', 'metal'],
+            'harrypotter' => ['magic', 'light', 'dark'],
+        ];
+
+        return $defaultsByType[strtolower((string) $type)] ?? ['magic', 'fire', 'water', 'nature', 'dark'];
+    }
+
+    private function parseAiCardResponse(string $raw): array
+    {
+        $description = '';
+        $category = '';
+
+        $clean = trim($raw);
+        $clean = preg_replace('/^```(?:json)?\s*/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s*```$/', '', $clean) ?? $clean;
+
+        $decoded = json_decode($clean, true);
+        if (! is_array($decoded)) {
+            $start = strpos($clean, '{');
+            $end = strrpos($clean, '}');
+            if ($start !== false && $end !== false && $end > $start) {
+                $decoded = json_decode(substr($clean, $start, $end - $start + 1), true);
+            }
+        }
+
+        if (is_array($decoded)) {
+            $description = trim((string) ($decoded['description'] ?? ''));
+            $category = strtolower(trim((string) ($decoded['category'] ?? '')));
+        } elseif ($raw !== '') {
+            $description = trim($raw, "\"' \n\r\t");
+        }
+
+        if ($description === '') {
+            $description = 'Una carta legendaria con poderes misteriosos esperando ser descubiertos.';
+        }
+
+        if (mb_strlen($description) > 120) {
+            $description = rtrim(mb_substr($description, 0, 117)).'...';
+        }
+
+        return [$description, $category];
+    }
+
+    private function resolveCategory(string $category, string $description, string $name, array $allowedCategories): string
+    {
+        $nameHint = $this->inferCategoryFromText($name, $allowedCategories);
+        if ($nameHint !== null) {
+            return $nameHint;
+        }
+
+        $category = strtolower(trim($category));
+        if (in_array($category, $allowedCategories, true)) {
+            return $category;
+        }
+
+        return $this->inferCategoryFromText($description, $allowedCategories)
+            ?? $allowedCategories[array_rand($allowedCategories)];
+    }
+
+    private function inferCategoryFromText(string $text, array $allowedCategories): ?string
+    {
+        $normalized = Str::ascii(mb_strtolower($text));
+        $keywordsByCategory = $this->categoryKeywords();
+
+        foreach ($allowedCategories as $allowed) {
+            foreach ($keywordsByCategory[$allowed] ?? [] as $keyword) {
+                if (preg_match('/\b'.preg_quote($keyword, '/').'\b/u', $normalized)) {
+                    return $allowed;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function categoryKeywords(): array
+    {
+        return [
+            'fire' => ['fuego', 'llama', 'incendio', 'brasa', 'ceniza', 'volcan', 'magma', 'flama', 'rojo', 'roja', 'rojos', 'rojas', 'naranja', 'carmesi', 'escarlata'],
+            'water' => ['agua', 'mar', 'oceano', 'ola', 'torrente', 'marea', 'lluvia', 'azul', 'azules', 'celeste', 'turquesa', 'cyan', 'cian', 'marino'],
+            'nature' => ['naturaleza', 'bosque', 'arbol', 'planta', 'hoja', 'flor', 'selva', 'tierra viva', 'verde', 'verdes', 'esmeralda'],
+            'grass' => ['planta', 'hierba', 'vegetal', 'bosque', 'flor', 'hoja', 'selva', 'verde', 'verdes', 'esmeralda'],
+            'dark' => ['sombra', 'oscuridad', 'oscuro', 'noche', 'maldicion', 'demonio', 'infierno', 'abismo', 'negro', 'negra', 'negros', 'negras', 'gris', 'grises'],
+            'light' => ['luz', 'sagrado', 'celestial', 'angel', 'brillo', 'amanecer', 'divino', 'blanco', 'blanca', 'dorado', 'dorada'],
+            'magic' => ['magia', 'hechizo', 'arcano', 'mistico', 'encantamiento', 'portal', 'energia', 'estrella', 'astral', 'cosmos', 'universo', 'morado', 'morada', 'violeta', 'purpura', 'lila'],
+            'electric' => ['rayo', 'electrico', 'trueno', 'chispa', 'tormenta', 'amarillo', 'amarilla'],
+            'psychic' => ['mental', 'mente', 'psiquico', 'telepatia', 'ilusion', 'sueno', 'rosa', 'rosado', 'rosada'],
+            'metal' => ['metal', 'acero', 'hierro', 'armadura', 'maquina', 'robot', 'plateado', 'plateada', 'gris'],
+            'steel' => ['metal', 'acero', 'hierro', 'armadura', 'maquina', 'robot', 'plateado', 'plateada', 'gris'],
+            'ice' => ['hielo', 'escarcha', 'congelado', 'frio', 'nieve', 'celeste', 'blanco', 'blanca'],
+            'earth' => ['tierra', 'roca', 'piedra', 'montana', 'suelo', 'marron', 'marrones', 'cafe'],
+            'ground' => ['tierra', 'suelo', 'arena', 'terreno', 'marron', 'marrones', 'cafe'],
+            'wind' => ['viento', 'aire', 'brisa', 'tornado'],
+            'flying' => ['volador', 'vuelo', 'aire', 'viento', 'cielo'],
+            'normal' => ['normal', 'comun', 'corriente'],
+            'fighting' => ['lucha', 'combate', 'guerrero', 'pelea'],
+            'poison' => ['veneno', 'toxico', 'venenoso', 'acido'],
+            'bug' => ['bicho', 'insecto', 'escarabajo'],
+            'rock' => ['roca', 'rocoso', 'piedra'],
+            'ghost' => ['fantasma', 'espectro', 'alma'],
+            'dragon' => ['dragon', 'draga'],
+            'fairy' => ['hada', 'feerico'],
+        ];
     }
 
     private function generateStats(?string $category, ?string $type): array
@@ -155,21 +285,5 @@ class CardController extends Controller
         }
 
         return $base;
-    }
-
-    private function suggestCategory(?string $type): string
-    {
-        $categories = [
-            'pokemon' => ['fire', 'water', 'nature', 'electric', 'psychic', 'metal', 'dark', 'light'],
-            'starwars' => ['dark', 'light', 'magic'],
-            'dragonball' => ['fire', 'electric', 'light', 'magic'],
-            'minecraft' => ['earth', 'nature', 'metal', 'dark'],
-            'witcher3' => ['dark', 'magic', 'nature', 'metal'],
-            'harrypotter' => ['magic', 'light', 'dark'],
-        ];
-
-        $list = $categories[strtolower($type ?? '')] ?? ['magic', 'fire', 'water', 'nature', 'dark', 'light'];
-
-        return $list[array_rand($list)];
     }
 }

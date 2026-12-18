@@ -53,6 +53,9 @@ export function initAiButtons({ elements, state, dispatchCardReady, showToast })
 
             const category = elements.category.value;
             const type = elements.name.value.trim().toLowerCase();
+            const categories = Array.from(elements.category.options || [])
+                .map((option) => option.value)
+                .filter(Boolean);
 
             setAiButtonLoading(elements, button);
 
@@ -60,14 +63,16 @@ export function initAiButtons({ elements, state, dispatchCardReady, showToast })
                 const res = await fetch('/api/cards/generate-ai', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({ name, category, type }),
+                    body: JSON.stringify({ name, category, type, categories }),
                 });
                 const data = await res.json();
 
                 if (!res.ok || !data.success) throw new Error(data.error || 'Error al generar');
 
                 elements.description.value = data.description;
-                elements.category.value = data.category;
+                if (categories.includes(data.category)) {
+                    elements.category.value = data.category;
+                }
                 elements.level.value = data.level;
                 elements.description.dispatchEvent(new Event('input'));
 
@@ -77,9 +82,9 @@ export function initAiButtons({ elements, state, dispatchCardReady, showToast })
 
                 state.currentCard = {
                     ...state.currentCard,
-                    description: data.description,
-                    category: data.category,
-                    level: data.level,
+                    description: elements.description.value,
+                    category: elements.category.value,
+                    level: Number(elements.level.value) || data.level,
                     ...(data.image_url ? { image: data.image_url } : {}),
                 };
                 dispatchCardReady();
@@ -91,7 +96,7 @@ export function initAiButtons({ elements, state, dispatchCardReady, showToast })
                 showToast({
                     icon: 'success',
                     title: '¡Generado!',
-                    text: 'Descripción y stats creados con IA.',
+                    text: 'Descripción, categoría y nivel creados con IA.',
                     timer: 2500,
                 });
             } catch (error) {
