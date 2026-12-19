@@ -38,7 +38,7 @@ export function setAiButtonReady(elements, button) {
     if (window.lucide) window.lucide.createIcons({ icons: window.lucide.icons });
 }
 
-export function initAiButtons({ elements, state, dispatchCardReady, showToast }) {
+export function initAiButtons({ elements, showToast, applyAiCardResult }) {
     document.querySelectorAll('.generate-button--ai').forEach((button) => {
         button.addEventListener('click', async () => {
             const name = elements.name.value.trim();
@@ -69,28 +69,14 @@ export function initAiButtons({ elements, state, dispatchCardReady, showToast })
 
                 if (!res.ok || !data.success) throw new Error(data.error || 'Error al generar');
 
-                elements.description.value = data.description;
-                if (categories.includes(data.category)) {
-                    elements.category.value = data.category;
-                }
-                elements.level.value = data.level;
-                elements.description.dispatchEvent(new Event('input'));
-
-                if (data.image_url) {
-                    elements.previewImage.src = data.image_url;
+                if (typeof applyAiCardResult !== 'function') {
+                    throw new Error('No se pudo aplicar la carta generada.');
                 }
 
-                state.currentCard = {
-                    ...state.currentCard,
-                    description: elements.description.value,
-                    category: elements.category.value,
-                    level: Number(elements.level.value) || data.level,
-                    ...(data.image_url ? { image: data.image_url } : {}),
-                };
-                dispatchCardReady();
+                await applyAiCardResult(data, categories);
 
                 if (elements.descriptionCounter) {
-                    elements.descriptionCounter.textContent = `${data.description.length} / 120`;
+                    elements.descriptionCounter.textContent = `${String(data.description ?? '').length} / 120`;
                 }
 
                 showToast({

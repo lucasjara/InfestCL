@@ -415,7 +415,39 @@ export function initCardGenerator() {
     elements.previewImage.addEventListener('pointerup', finishImageDrag);
     elements.previewImage.addEventListener('pointercancel', finishImageDrag);
 
-    initAiButtons({ elements, state, dispatchCardReady, showToast });
+    async function applyAiCardResult(data, categories) {
+        elements.description.value = data.description ?? '';
+        if (categories.includes(data.category)) {
+            elements.category.value = data.category;
+        }
+        elements.level.value = data.level;
+
+        if (data.image_url) {
+            if (elements.imageAdjustments) elements.imageAdjustments.disabled = true;
+            elements.previewImage.classList.remove('is-adjustable', 'is-api-image');
+        }
+
+        state.currentCard = {
+            ...state.currentCard,
+            description: elements.description.value,
+            category: elements.category.value,
+            level: Number(elements.level.value) || data.level,
+            ...(data.image_url ? { image: data.image_url } : {}),
+        };
+
+        resetImageAdjustment();
+        tryAttachTilt();
+
+        if (data.image_url) {
+            await setCardImage(data.image_url);
+        }
+
+        updatePreview();
+        dispatchCardGenerated();
+        playCardReveal();
+    }
+
+    initAiButtons({ elements, showToast, applyAiCardResult });
 
     document.querySelectorAll('.generate-button--api').forEach((button) => {
         button.addEventListener('click', async () => {
