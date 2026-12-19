@@ -12,6 +12,7 @@ import {
     updatePreview as updatePreviewFor,
 } from './preview.js';
 import { initAiButtons, updateAiButtonTooltip } from './ai.js';
+import { initGeneratorTabs } from './tabs.js';
 import { showToast } from './toast.js';
 
 const DEFAULT_CARD = {
@@ -89,8 +90,10 @@ export function initCardGenerator() {
         svg.style.height = '12px';
     });
 
+    initGeneratorTabs();
+
     const grid = document.querySelector('.generator-grid');
-    if (grid) {
+    if (grid && !(window.matchMedia?.('(max-width: 800px)').matches ?? false)) {
         const top = grid.getBoundingClientRect().top + window.scrollY - 20;
         window.scrollTo({ top, behavior: 'smooth' });
     }
@@ -105,6 +108,10 @@ export function initCardGenerator() {
         document.dispatchEvent(new CustomEvent('infest:card-ready', {
             detail: { ...state.currentCard },
         }));
+    }
+
+    function dispatchCardGenerated() {
+        document.dispatchEvent(new CustomEvent('infest:card-generated'));
     }
 
     function updatePreview() {
@@ -304,6 +311,7 @@ export function initCardGenerator() {
             resetImageAdjustment();
             tryAttachTilt();
             updatePreview();
+            dispatchCardGenerated();
             playCardReveal();
         } catch (error) {
             console.error(error);
@@ -423,17 +431,22 @@ export function initCardGenerator() {
             const result = await window.Swal.fire({
                 title: 'Selecciona APIs',
                 html: `<style>
-                    .api-card{position:relative;display:flex;align-items:center;gap:.5rem;padding:.6rem .7rem;border:1px solid #393440;border-radius:10px;cursor:pointer;background:#211d27;transition:border-color .15s,background .15s}
+                    .api-options-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;text-align:left;width:100%;min-width:0}
+                    .api-card{position:relative;display:flex;align-items:center;gap:.5rem;min-height:44px;min-width:0;box-sizing:border-box;padding:.6rem .7rem;border:1px solid #393440;border-radius:10px;cursor:pointer;background:#211d27;transition:border-color .15s,background .15s}
                     .api-card:hover{border-color:#6c28d9}
                     .api-card:has(input:checked){border-color:#a855f7;background:#2a1f45;box-shadow:0 0 12px rgba(168,85,247,.4)}
                     .api-card input{position:absolute;opacity:0;pointer-events:none}
-                    .api-card .api-checkmark{margin-left:auto;font-size:.9rem;color:#a855f7;opacity:0}
+                    .api-card .api-checkmark{margin-left:auto;font-size:.9rem;color:#a855f7;opacity:0;flex-shrink:0}
                     .api-card:has(input:checked) .api-checkmark{opacity:1}
+                    .api-card--down{opacity:.5;cursor:not-allowed}
+                    .api-card span{min-width:0;overflow-wrap:anywhere}
+                    .swal2-actions .swal2-confirm,.swal2-actions .swal2-cancel{min-height:44px}
+                    @media (max-width:420px){.api-options-grid{grid-template-columns:1fr}}
                 </style>
-                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;text-align:left">${apiOptions
+                <div class="api-options-grid">${apiOptions
                     .map((option) => {
                         const down = state.apiStatus[option.value] === false;
-                        return `<label class="api-card${down ? ' api-card--down' : ''}" ${down ? 'style="opacity:.5;cursor:not-allowed"' : ''}>${option.icon}<input type="checkbox" class="api-check" value="${option.value}" ${down ? 'disabled' : ''} ${state.lastApiSelection.includes(option.value) && !down ? 'checked' : ''}> <span style="font-size:.9rem">${option.label}${down ? ' <small style="color:#ef4444">(no disponible)</small>' : ''}</span><span class="api-checkmark">✓</span></label>`;
+                        return `<label class="api-card${down ? ' api-card--down' : ''}">${option.icon}<input type="checkbox" class="api-check" value="${option.value}" ${down ? 'disabled' : ''} ${state.lastApiSelection.includes(option.value) && !down ? 'checked' : ''}> <span style="font-size:.9rem">${option.label}${down ? ' <small style="color:#ef4444">(no disponible)</small>' : ''}</span><span class="api-checkmark">✓</span></label>`;
                     }).join('')}</div>`,
                 confirmButtonText: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg> Obtener',
                 cancelButtonText: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:6px"><path d="M18 6L6 18M6 6l12 12"/></svg> Cancelar',

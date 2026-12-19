@@ -1,6 +1,11 @@
 .card-generator-page {
     margin-inline: 2%;
     padding-block: clamp(0.5rem, 5vw, 1rem);
+    padding-bottom: calc(clamp(0.5rem, 5vw, 1rem) + env(safe-area-inset-bottom, 0px));
+}
+
+.generator-tabs {
+    display: none;
 }
 
 .generator-heading {
@@ -223,7 +228,7 @@
     color: var(--contrast-bg);
     font: inherit;
     font-weight: 750;
-    white-space: nowrap;
+    white-space: normal;
     cursor: pointer;
     position: relative;
     overflow: visible;
@@ -422,12 +427,16 @@
     object-fit: cover;
     object-position: center;
     transform-origin: center;
-    touch-action: none;
     user-select: none;
 }
 
 .generated-card-image img.is-api-image {
     object-fit: contain;
+}
+
+.generated-card-image img.is-adjustable,
+.generated-card-image img.is-dragging {
+    touch-action: none;
 }
 
 .generated-card-image img.is-adjustable {
@@ -492,7 +501,46 @@
     letter-spacing: .1em;
 }
 
+@media (hover: none) {
+    .generate-button--ai .generate-ai-tooltip {
+        display: none;
+    }
+}
+
 @media (max-width: 800px) {
+    .generator-tabs {
+        display: flex;
+        gap: 0.35rem;
+        margin-bottom: 1rem;
+        padding: 0.25rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+    }
+
+    .generator-tab {
+        flex: 1 1 0;
+        min-height: 44px;
+        padding: 0.5rem 0.75rem;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-weight: 750;
+        cursor: pointer;
+    }
+
+    .generator-tab[aria-selected="true"] {
+        background: var(--violet);
+        color: var(--contrast-bg);
+    }
+
+    .generator-grid[data-active-tab="datos"] [data-tab-panel="carta"],
+    .generator-grid[data-active-tab="carta"] [data-tab-panel="datos"] {
+        display: none;
+    }
+
     .generator-grid {
         grid-template-columns: 1fr;
     }
@@ -519,6 +567,52 @@
 }
 
 @media (max-width: 600px) {
+    .form-field input,
+    .form-field textarea,
+    .form-field select {
+        font-size: 16px;
+    }
+
+    .result-panel .panel-heading {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .result-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+    }
+
+    .collection-select,
+    .add-to-collection-button {
+        width: 100%;
+        max-width: none;
+        min-height: 44px;
+    }
+
+    .collection-action-status {
+        text-align: left;
+    }
+
+    .form-field input,
+    .form-field textarea,
+    .form-field select,
+    .reset-image-button,
+    .generate-button,
+    .collection-select,
+    .add-to-collection-button,
+    .generator-tab,
+    .card-reveal__skip,
+    .card-reveal__close {
+        min-height: 44px;
+    }
+
+    .generate-button {
+        min-height: 48px;
+    }
+
     .panel-kicker {
         display: inline-flex;
         align-items: center;
@@ -548,6 +642,22 @@
     .generator-panel,
     .result-panel {
         padding: 1rem;
+    }
+
+    .generated-card {
+        width: min(300px, 100%);
+    }
+
+    .generated-card-header span {
+        font-size: 0.7rem;
+    }
+
+    .generated-card-description p {
+        font-size: 0.72rem;
+    }
+
+    .generated-card-footer {
+        font-size: 0.72rem;
     }
 
     .form-row {
