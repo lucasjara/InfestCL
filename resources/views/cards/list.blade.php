@@ -142,7 +142,7 @@
                         <button type="button" class="generate-button generate-button--api">
                             <span class="generate-button__main">
                                 <i data-lucide="globe"></i>
-                                Obtener desde API
+                                Obtener por API
                             </span>
                             <small>Obtén información desde<br>una fuente externa</small>
                         </button>

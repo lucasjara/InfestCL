@@ -19,11 +19,19 @@ class CardGeneratorViewTest extends TestCase
         $response->assertSee('id="card-image"', false);
         $response->assertSee('Generar con IA');
         $response->assertSee('id="generate-ai-tooltip"', false);
-        $response->assertSee('Obtener desde API');
+        $response->assertSee('Obtener por API');
         $response->assertSee('id="add-to-collection"', false);
         $response->assertSee('Añadir a mi colección');
         $response->assertSee('id="collection-select"', false);
         $response->assertSee('data-card-image-base-url', false);
         $response->assertSee('data-card-image-fallback-url', false);
+        $response->assertSee('role="tablist"', false);
+        $response->assertSee('id="tab-datos"', false);
+        $response->assertSee('id="tab-carta"', false);
+        $response->assertSee('aria-controls="panel-datos"', false);
+        $response->assertSee('aria-controls="panel-carta"', false);
+        $response->assertSee('role="tabpanel"', false);
+        $response->assertSee('data-tab-panel="datos"', false);
+        $response->assertSee('data-tab-panel="carta"', false);
     }
 }
