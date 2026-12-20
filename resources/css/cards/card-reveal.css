@@ -378,7 +378,7 @@
 }
 
 .card-reveal__close {
-    bottom: clamp(1.5rem, 6vh, 3rem);
+    bottom: calc(clamp(1.5rem, 6vh, 3rem) + env(safe-area-inset-bottom, 0px));
     left: 50%;
     translate: -50% 0;
     display: none;

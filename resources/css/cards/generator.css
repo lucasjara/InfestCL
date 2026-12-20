@@ -1,6 +1,11 @@
 .card-generator-page {
     margin-inline: 2%;
     padding-block: clamp(0.5rem, 5vw, 1rem);
+    padding-bottom: calc(clamp(0.5rem, 5vw, 1rem) + env(safe-area-inset-bottom, 0px));
+}
+
+.generator-tabs {
+    display: none;
 }
 
 .generator-heading {
@@ -198,22 +203,24 @@
 }
 
 .generate-actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
-    align-items: center;
-    justify-content: space-between;
+    align-items: stretch;
     width: 100%;
 }
 
 .generate-button {
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 0.25rem;
-    width: auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
     min-height: 42px;
-    padding-inline: 1.25rem;
+    padding-inline: 0.75rem;
     padding-block: 0.6rem;
     border: 0;
     border-radius: 999px;
@@ -221,7 +228,7 @@
     color: var(--contrast-bg);
     font: inherit;
     font-weight: 750;
-    white-space: nowrap;
+    white-space: normal;
     cursor: pointer;
     position: relative;
     overflow: visible;
@@ -232,10 +239,14 @@
 }
 
 .generate-button__main {
-    display: inline-flex;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
-    white-space: nowrap;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
 }
 
 .generate-button small {
@@ -416,12 +427,16 @@
     object-fit: cover;
     object-position: center;
     transform-origin: center;
-    touch-action: none;
     user-select: none;
 }
 
 .generated-card-image img.is-api-image {
     object-fit: contain;
+}
+
+.generated-card-image img.is-adjustable,
+.generated-card-image img.is-dragging {
+    touch-action: none;
 }
 
 .generated-card-image img.is-adjustable {
@@ -486,7 +501,46 @@
     letter-spacing: .1em;
 }
 
+@media (hover: none) {
+    .generate-button--ai .generate-ai-tooltip {
+        display: none;
+    }
+}
+
 @media (max-width: 800px) {
+    .generator-tabs {
+        display: flex;
+        gap: 0.35rem;
+        margin-bottom: 1rem;
+        padding: 0.25rem;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+    }
+
+    .generator-tab {
+        flex: 1 1 0;
+        min-height: 44px;
+        padding: 0.5rem 0.75rem;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-weight: 750;
+        cursor: pointer;
+    }
+
+    .generator-tab[aria-selected="true"] {
+        background: var(--violet);
+        color: var(--contrast-bg);
+    }
+
+    .generator-grid[data-active-tab="datos"] [data-tab-panel="carta"],
+    .generator-grid[data-active-tab="carta"] [data-tab-panel="datos"] {
+        display: none;
+    }
+
     .generator-grid {
         grid-template-columns: 1fr;
     }
@@ -513,6 +567,52 @@
 }
 
 @media (max-width: 600px) {
+    .form-field input,
+    .form-field textarea,
+    .form-field select {
+        font-size: 16px;
+    }
+
+    .result-panel .panel-heading {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .result-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+    }
+
+    .collection-select,
+    .add-to-collection-button {
+        width: 100%;
+        max-width: none;
+        min-height: 44px;
+    }
+
+    .collection-action-status {
+        text-align: left;
+    }
+
+    .form-field input,
+    .form-field textarea,
+    .form-field select,
+    .reset-image-button,
+    .generate-button,
+    .collection-select,
+    .add-to-collection-button,
+    .generator-tab,
+    .card-reveal__skip,
+    .card-reveal__close {
+        min-height: 44px;
+    }
+
+    .generate-button {
+        min-height: 48px;
+    }
+
     .panel-kicker {
         display: inline-flex;
         align-items: center;
@@ -528,7 +628,7 @@
     }
 
     .generate-actions {
-        flex-direction: column;
+        grid-template-columns: 1fr;
         align-items: stretch;
     }
 
@@ -544,6 +644,22 @@
         padding: 1rem;
     }
 
+    .generated-card {
+        width: min(300px, 100%);
+    }
+
+    .generated-card-header span {
+        font-size: 0.7rem;
+    }
+
+    .generated-card-description p {
+        font-size: 0.72rem;
+    }
+
+    .generated-card-footer {
+        font-size: 0.72rem;
+    }
+
     .form-row {
         grid-template-columns: 1fr;
         gap: 0;
@@ -551,5 +667,107 @@
 
     .image-adjustment-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+.pokemon-picker-shell {
+    width: 100%;
+    text-align: left;
+}
+
+.pokemon-picker-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 0.65rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid #393440;
+    border-radius: 10px;
+    outline: none;
+    background: #211d27;
+    color: #f4f4f5;
+    font: inherit;
+    font-size: 0.9rem;
+}
+
+.pokemon-picker-search:focus {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.25);
+}
+
+.pokemon-picker-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+    max-height: min(52vh, 400px);
+    overflow-y: auto;
+    padding: 0.1rem 0.2rem 0.1rem 0.1rem;
+}
+
+.pokemon-picker-option {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid #393440;
+    border-radius: 9px;
+    background: #211d27;
+    color: #f4f4f5;
+    font: inherit;
+    font-size: 0.78rem;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.pokemon-picker-option[hidden] {
+    display: none;
+}
+
+.pokemon-picker-option:hover {
+    border-color: #6c28d9;
+    background: #271f38;
+}
+
+.pokemon-picker-option.is-selected {
+    border-color: #a855f7;
+    background: #2a1f45;
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.35);
+}
+
+.pokemon-picker-option img {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    object-fit: contain;
+    image-rendering: pixelated;
+}
+
+.pokemon-picker-option span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pokemon-picker-option small {
+    margin-left: auto;
+    color: #a1a1aa;
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.pokemon-picker-empty {
+    margin: 0.75rem 0 0;
+    color: #a1a1aa;
+    font-size: 0.82rem;
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    .pokemon-picker-list {
+        grid-template-columns: 1fr;
+        max-height: 46vh;
     }
 }

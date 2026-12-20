@@ -43,9 +43,7 @@ function fallbackCard(id, name, description, category, fallbackUrl) {
     };
 }
 
-async function getRandomPokemon() {
-    const pokemonId = Math.floor(Math.random() * 1025) + 1;
-
+async function getPokemon(pokemonId) {
     const [pokemonResponse, speciesResponse] = await Promise.all([
         fetch(`${POKEAPI_URL}/pokemon/${pokemonId}`),
         fetch(`${POKEAPI_URL}/pokemon-species/${pokemonId}`),
@@ -99,6 +97,34 @@ async function getRandomPokemon() {
         image: pokemon.sprites.other?.['official-artwork']?.front_default
             || pokemon.sprites.front_default,
     };
+}
+
+export async function getPokemonById(pokemonId) {
+    const id = Number(pokemonId);
+    if (!Number.isInteger(id) || id < 1 || id > 1025) {
+        throw new Error('Pokémon inválido');
+    }
+    return getPokemon(id);
+}
+
+export async function getPokemonList() {
+    const response = await fetch(`${POKEAPI_URL}/pokemon?limit=1025`);
+    if (!response.ok) {
+        throw new Error('No se pudo obtener la lista de Pokémon');
+    }
+
+    const data = await response.json();
+    return (data.results ?? []).map((item, index) => {
+        const match = String(item.url ?? '').match(/\/pokemon\/(\d+)\/?$/);
+        return {
+            id: match ? Number(match[1]) : index + 1,
+            name: item.name,
+        };
+    });
+}
+
+async function getRandomPokemon() {
+    return getPokemon(Math.floor(Math.random() * 1025) + 1);
 }
 
 async function getRandomStarWars(fallbackUrl) {

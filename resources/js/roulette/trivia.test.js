@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+    createTriviaAnswerButton,
     createTriviaGame,
     fetchTriviaQuestions,
     getProgressiveFallbackQuestions,
+    normalizeExternalQuestions,
     resolveTriviaAnswer,
     selectFiveProgressiveQuestions,
 } from './trivia.js';
@@ -38,6 +40,62 @@ test('trivia selection always returns five questions', () => {
     const selected = selectFiveProgressiveQuestions(questions);
 
     assert.equal(selected.length, 5);
+});
+
+test('trivia fallback avoids recently seen questions when the pool allows it', () => {
+    const firstRound = getProgressiveFallbackQuestions();
+    const firstRoundTexts = firstRound.map((question) => question.question);
+    const secondRound = getProgressiveFallbackQuestions(firstRoundTexts);
+    const secondRoundTexts = secondRound.map((question) => question.question);
+
+    assert.equal(secondRound.length, 5);
+    assert.equal(secondRoundTexts.some((text) => firstRoundTexts.includes(text)), false);
+});
+
+test('trivia normalization flattens nested API groups', () => {
+    const nested = [[
+        {
+            question: 'Nested question?',
+            difficulty: 'easy',
+            category: 'Videojuegos',
+            correct_answer: 'Yes',
+            incorrect_answers: ['No', 'Maybe', 'Later'],
+        },
+    ]];
+
+    const normalized = normalizeExternalQuestions(nested);
+
+    assert.equal(normalized.length, 1);
+    assert.equal(normalized[0].question, 'Nested question?');
+    assert.equal(normalized[0].correctAnswer, 'Yes');
+    assert.equal(normalized[0].answers.length, 4);
+});
+
+test('trivia answer buttons are built with text nodes only', () => {
+    const fakeDocument = {
+        createElement(tag) {
+            return {
+                tag,
+                children: [],
+                dataset: {},
+                appendChild(child) {
+                    this.children.push(child);
+                },
+            };
+        },
+        createTextNode(text) {
+            return { text };
+        },
+    };
+    const unsafeAnswer = '<img src=x onerror=alert(1)>';
+
+    const button = createTriviaAnswerButton(fakeDocument, unsafeAnswer, 2);
+
+    assert.equal(button.tag, 'button');
+    assert.equal(button.dataset.triviaAnswer, unsafeAnswer);
+    assert.equal(button.innerHTML, undefined);
+    assert.equal(button.children[0].textContent, 'C');
+    assert.deepEqual(button.children[1], { text: unsafeAnswer });
 });
 
 test('trivia API failure uses the local fallback', async () => {

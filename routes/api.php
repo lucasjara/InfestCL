@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AlbumShareController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\TournamentController;
@@ -26,6 +27,12 @@ Route::middleware([
 
     Route::get('/questions', function () {
         $questions = require resource_path('data/questions.php');
+
+        $first = $questions[0] ?? null;
+        if (is_array($first) && ! array_key_exists('question', $first)) {
+            $questions = array_merge(...array_values($questions));
+        }
+
         shuffle($questions);
 
         $selected = array_slice($questions, 0, 10);
@@ -57,5 +64,19 @@ Route::middleware([
     ]);
 
     Route::post('/cards/generate-ai', [CardController::class, 'generateAI']);
+
+});
+
+Route::middleware('throttle:public-api')->group(function () {
+
+    Route::post('/album-shares', [
+        AlbumShareController::class,
+        'store',
+    ])->name('album-shares.store');
+
+    Route::get('/album-shares/{token}', [
+        AlbumShareController::class,
+        'show',
+    ])->name('album-shares.show');
 
 });

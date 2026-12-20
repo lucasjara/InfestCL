@@ -14,10 +14,43 @@
         data-card-image-base-url="{{ asset('images/cards') }}"
         data-card-image-fallback-url="{{ asset('images/cards/dragon-astral.webp') }}"
     >
-        <div class="generator-grid">
+        <div class="generator-tabs" role="tablist" aria-label="Secciones de la carta">
+            <button
+                type="button"
+                class="generator-tab"
+                id="tab-datos"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-datos"
+                tabindex="0"
+                data-tab-target="datos"
+            >
+                Datos
+            </button>
+            <button
+                type="button"
+                class="generator-tab"
+                id="tab-carta"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-carta"
+                tabindex="-1"
+                data-tab-target="carta"
+            >
+                Carta
+            </button>
+        </div>
+
+        <div class="generator-grid" data-active-tab="datos">
 
             {{-- IZQUIERDA: FORMULARIO --}}
-            <section class="generator-panel">
+            <section
+                class="generator-panel"
+                id="panel-datos"
+                role="tabpanel"
+                aria-labelledby="tab-datos"
+                data-tab-panel="datos"
+            >
                 <div class="panel-heading">
                     <div>
                         <span class="panel-kicker"><i data-lucide="settings"></i> CONFIGURACIÓN</span>
@@ -109,7 +142,7 @@
                         <button type="button" class="generate-button generate-button--api">
                             <span class="generate-button__main">
                                 <i data-lucide="globe"></i>
-                                Obtener desde API
+                                Obtener por API
                             </span>
                             <small>Obtén información desde<br>una fuente externa</small>
                         </button>
@@ -118,7 +151,13 @@
             </section>
 
             {{-- DERECHA: RESULTADO --}}
-            <section class="result-panel">
+            <section
+                class="result-panel"
+                id="panel-carta"
+                role="tabpanel"
+                aria-labelledby="tab-carta"
+                data-tab-panel="carta"
+            >
                 <div class="panel-heading">
                     <div>
                         <span class="panel-kicker"><i data-lucide="bar-chart-3"></i> RESULTADO</span>

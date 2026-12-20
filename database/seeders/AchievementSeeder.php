@@ -157,7 +157,7 @@ class AchievementSeeder extends Seeder
                 'code' => 'minecraft_collected',
                 'name' => 'Creador de Mundos',
                 'description' => 'Conseguiste una carta de Minecraft. ¡Un nuevo bloque en tu colección!',
-                'icon' => 'cube',
+                'icon' => 'box',
                 'category' => 'cards',
                 'xp_reward' => 150,
                 'requirement_type' => 'minecraft_collected',
@@ -198,7 +198,6 @@ class AchievementSeeder extends Seeder
                 'sort_order' => 17,
             ],
         ];
-        
 
         foreach ($achievements as $achievement) {
             Achievement::updateOrCreate(

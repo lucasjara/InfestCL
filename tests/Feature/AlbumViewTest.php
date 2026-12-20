@@ -26,6 +26,8 @@ class AlbumViewTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Detalle de colección');
+        $response->assertSee('Compartir colección en un QR');
+        $response->assertSee('data-share-collection-qr', false);
         $response->assertSee('data-collection-id="'.$collectionId.'"', false);
         $response->assertSee('Contenedor para las cartas de la colección.');
     }

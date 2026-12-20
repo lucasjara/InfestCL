@@ -17,10 +17,8 @@
         <strong data-individual-time aria-live="polite">30s</strong>
     </div>
     @if ($showSound)
-    <!--
         <button class="roulette-sound-button" type="button" data-sound-toggle aria-pressed="true">
             Sonido activo
         </button>
-    -->
     @endif
 </div>

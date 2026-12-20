@@ -20,8 +20,10 @@ export class CardTilt {
         this.pointerId = null;
         this.raf = null;
         this.reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        this.finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
+        this.enabled = this.finePointer && !this.reduceMotion;
 
-        if (!this.reduceMotion && element) {
+        if (this.enabled && element) {
             this._bind();
             this._loop();
         }
@@ -42,7 +44,7 @@ export class CardTilt {
     }
 
     _onPointerMove(event) {
-        if (!this.el) return;
+        if (!this.el || !this.enabled) return;
         const rect = this.el.getBoundingClientRect();
         const px = (event.clientX - rect.left) / rect.width - 0.5;
         const py = (event.clientY - rect.top) / rect.height - 0.5;
@@ -60,6 +62,7 @@ export class CardTilt {
     }
 
     _onPointerDown(event) {
+        if (!this.el || !this.enabled) return;
         this.isDragging = true;
         this.pointerId = event.pointerId;
         this.el.classList.add('is-dragging');
@@ -79,6 +82,7 @@ export class CardTilt {
     }
 
     _reset() {
+        if (!this.el) return;
         this.targetX = 0;
         this.targetY = 0;
         this.el.classList.remove('is-tilting');
@@ -89,7 +93,7 @@ export class CardTilt {
     }
 
     _loop() {
-        if (!this.el) return;
+        if (!this.el || !this.enabled) return;
 
         this.currentX += (this.targetX - this.currentX) * LERP;
         this.currentY += (this.targetY - this.currentY) * LERP;

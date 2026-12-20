@@ -318,7 +318,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         if (window.lucide) {
-            lucide.createIcons();
+            lucide.createIcons({ icons: lucide.icons });
         } else {
             console.error('Lucide no se pudo cargar');
         }

@@ -4,7 +4,7 @@ import {
     RANDOM_CARDS,
     getCategoryOptions,
 } from './data.js';
-import { fetchRandomCard } from './api.js';
+import { fetchRandomCard, getPokemonById, getPokemonList } from './api.js';
 import { clamp, preloadImage } from './image.js';
 import {
     applyImageAdjustment as applyImageAdjustmentTo,
@@ -12,6 +12,7 @@ import {
     updatePreview as updatePreviewFor,
 } from './preview.js';
 import { initAiButtons, updateAiButtonTooltip } from './ai.js';
+import { initGeneratorTabs } from './tabs.js';
 import { showToast } from './toast.js';
 
 const DEFAULT_CARD = {
@@ -23,6 +24,37 @@ const DEFAULT_CARD = {
     level: 5,
     image: 'images/cards/dragon-astral.webp',
 };
+
+const KONAMI_CODE = [
+    'arrowup', 'arrowup', 'arrowdown', 'arrowdown',
+    'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a',
+];
+const POKEMON_SPRITE_URL = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+
+function formatPokemonName(name) {
+    return String(name ?? '')
+        .split('-')
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+}
+
+function normalizeSearchText(value) {
+    return String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
 
 function readConfig() {
     const page = document.querySelector('.card-generator-page');
@@ -72,6 +104,8 @@ function createState() {
         currentCard: { ...DEFAULT_CARD },
         apiStatus: Object.fromEntries(API_TYPES.map((type) => [type, true])),
         lastApiSelection: [],
+        konamiUnlocked: false,
+        specificPokemonId: null,
     };
 }
 
@@ -89,8 +123,10 @@ export function initCardGenerator() {
         svg.style.height = '12px';
     });
 
+    initGeneratorTabs();
+
     const grid = document.querySelector('.generator-grid');
-    if (grid) {
+    if (grid && !(window.matchMedia?.('(max-width: 800px)').matches ?? false)) {
         const top = grid.getBoundingClientRect().top + window.scrollY - 20;
         window.scrollTo({ top, behavior: 'smooth' });
     }
@@ -101,10 +137,43 @@ export function initCardGenerator() {
     const state = createState();
     const { imageBaseUrl, imageFallbackUrl } = readConfig();
 
+    let konamiProgress = 0;
+
+    function unlockKonami() {
+        if (state.konamiUnlocked) return;
+        state.konamiUnlocked = true;
+        showToast({
+            icon: 'success',
+            title: 'Código Konami activado',
+            text: 'Selecciona solo Pokémon al obtener por API para elegir uno específico.',
+            timer: 5000,
+        });
+    }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.repeat) return;
+        const key = event.key.toLowerCase();
+
+        if (key === KONAMI_CODE[konamiProgress]) {
+            konamiProgress += 1;
+            if (konamiProgress === KONAMI_CODE.length) {
+                konamiProgress = 0;
+                unlockKonami();
+            }
+            return;
+        }
+
+        konamiProgress = key === KONAMI_CODE[0] ? 1 : 0;
+    });
+
     function dispatchCardReady() {
         document.dispatchEvent(new CustomEvent('infest:card-ready', {
             detail: { ...state.currentCard },
         }));
+    }
+
+    function dispatchCardGenerated() {
+        document.dispatchEvent(new CustomEvent('infest:card-generated'));
     }
 
     function updatePreview() {
@@ -206,6 +275,8 @@ export function initCardGenerator() {
     generateButton.addEventListener('click', async () => {
         const normalizedName = elements.name.value.trim().toLowerCase();
         const type = API_TYPES.includes(normalizedName) ? normalizedName : 'default';
+        const requestedPokemonId = type === 'pokemon' ? state.specificPokemonId : null;
+        state.specificPokemonId = null;
 
         if (type !== 'default' && !state.apiStatus[type]) {
             showToast({
@@ -222,7 +293,9 @@ export function initCardGenerator() {
         try {
             const card = type === 'default'
                 ? RANDOM_CARDS[getRandomIndex()]
-                : await fetchRandomCard(type, imageFallbackUrl);
+                : type === 'pokemon' && requestedPokemonId
+                    ? await getPokemonById(requestedPokemonId)
+                    : await fetchRandomCard(type, imageFallbackUrl);
 
             state.cardType = type;
             const usesExternalApi = type !== 'default';
@@ -304,6 +377,7 @@ export function initCardGenerator() {
             resetImageAdjustment();
             tryAttachTilt();
             updatePreview();
+            dispatchCardGenerated();
             playCardReveal();
         } catch (error) {
             console.error(error);
@@ -407,7 +481,162 @@ export function initCardGenerator() {
     elements.previewImage.addEventListener('pointerup', finishImageDrag);
     elements.previewImage.addEventListener('pointercancel', finishImageDrag);
 
-    initAiButtons({ elements, state, dispatchCardReady, showToast });
+    async function applyAiCardResult(data, categories) {
+        elements.description.value = data.description ?? '';
+        if (categories.includes(data.category)) {
+            elements.category.value = data.category;
+        }
+        elements.level.value = data.level;
+
+        if (data.image_url) {
+            if (elements.imageAdjustments) elements.imageAdjustments.disabled = true;
+            elements.previewImage.classList.remove('is-adjustable', 'is-api-image');
+        }
+
+        state.currentCard = {
+            ...state.currentCard,
+            description: elements.description.value,
+            category: elements.category.value,
+            level: Number(elements.level.value) || data.level,
+            ...(data.image_url ? { image: data.image_url } : {}),
+        };
+
+        resetImageAdjustment();
+        tryAttachTilt();
+
+        if (data.image_url) {
+            await setCardImage(data.image_url);
+        }
+
+        updatePreview();
+        dispatchCardGenerated();
+        playCardReveal();
+    }
+
+    initAiButtons({ elements, showToast, applyAiCardResult });
+
+    let pokemonCatalogPromise = null;
+
+    function loadPokemonCatalog() {
+        if (!pokemonCatalogPromise) {
+            pokemonCatalogPromise = getPokemonList().catch((error) => {
+                pokemonCatalogPromise = null;
+                throw error;
+            });
+        }
+        return pokemonCatalogPromise;
+    }
+
+    async function promptSpecificPokemon() {
+        if (!window.Swal) return null;
+
+        if (elements.cardLoading) elements.cardLoading.style.display = 'flex';
+        let catalog;
+        try {
+            catalog = await loadPokemonCatalog();
+        } catch (error) {
+            console.error(error);
+            showToast({
+                icon: 'error',
+                title: 'No se pudo cargar la lista',
+                text: 'No se pudieron obtener los Pokémon disponibles. Inténtalo nuevamente.',
+                timer: 4000,
+            });
+            return null;
+        } finally {
+            if (elements.cardLoading) elements.cardLoading.style.display = 'none';
+        }
+
+        if (!catalog.length) {
+            showToast({
+                icon: 'error',
+                title: 'Sin Pokémon disponibles',
+                text: 'La API no devolvió Pokémon para seleccionar.',
+                timer: 4000,
+            });
+            return null;
+        }
+
+        const optionsHtml = catalog.map((pokemon) => {
+            const displayName = formatPokemonName(pokemon.name);
+            const number = `#${String(pokemon.id).padStart(4, '0')}`;
+            const search = normalizeSearchText(`${displayName} ${pokemon.name} ${pokemon.id}`);
+            return `<button type="button" class="pokemon-picker-option" data-pokemon-id="${pokemon.id}" data-pokemon-search="${escapeHtml(search)}" role="option" aria-selected="false"><img src="${POKEMON_SPRITE_URL}/${pokemon.id}.png" alt="" width="28" height="28" loading="lazy"><span>${escapeHtml(displayName)}</span><small>${number}</small></button>`;
+        }).join('');
+
+        let selectedPokemonId = null;
+
+        const result = await window.Swal.fire({
+            title: 'Elige tu Pokémon',
+            html: `<div class="pokemon-picker-shell">
+                <input type="search" id="pokemon-picker-search" class="pokemon-picker-search" placeholder="Buscar por nombre o número..." autocomplete="off" aria-label="Buscar Pokémon">
+                <div id="pokemon-picker-list" class="pokemon-picker-list" role="listbox" aria-label="Pokémon disponibles">${optionsHtml}</div>
+                <p id="pokemon-picker-empty" class="pokemon-picker-empty" hidden>No se encontraron Pokémon.</p>
+            </div>`,
+            width: 700,
+            background: '#18181b',
+            color: '#f4f4f5',
+            confirmButtonText: 'Obtener este Pokémon',
+            cancelButtonText: 'Cancelar',
+            showCancelButton: true,
+            focusConfirm: false,
+            didOpen: () => {
+                const container = window.Swal.getHtmlContainer();
+                const search = container?.querySelector('#pokemon-picker-search');
+                const empty = container?.querySelector('#pokemon-picker-empty');
+                const options = Array.from(container?.querySelectorAll('.pokemon-picker-option') ?? []);
+
+                options.forEach((option) => {
+                    option.addEventListener('click', () => {
+                        options.forEach((item) => {
+                            item.classList.remove('is-selected');
+                            item.setAttribute('aria-selected', 'false');
+                        });
+                        option.classList.add('is-selected');
+                        option.setAttribute('aria-selected', 'true');
+                        selectedPokemonId = Number(option.dataset.pokemonId);
+                    });
+                });
+
+                search?.addEventListener('input', () => {
+                    const query = normalizeSearchText(search.value);
+                    let visible = 0;
+                    options.forEach((option) => {
+                        const matches = !query || option.dataset.pokemonSearch.includes(query);
+                        option.hidden = !matches;
+                        if (matches) visible += 1;
+                    });
+                    if (empty) empty.hidden = visible > 0;
+                });
+
+                search?.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Enter') return;
+                    const firstMatch = options.find((option) => !option.hidden);
+                    if (firstMatch) {
+                        event.preventDefault();
+                        firstMatch.click();
+                    }
+                });
+
+                search?.focus({ preventScroll: true });
+            },
+            preConfirm: () => {
+                if (!selectedPokemonId) {
+                    window.Swal.showValidationMessage('Selecciona un Pokémon de la lista');
+                    return false;
+                }
+                const selected = catalog.find((pokemon) => pokemon.id === selectedPokemonId);
+                if (!selected) {
+                    window.Swal.showValidationMessage('Selecciona un Pokémon válido');
+                    return false;
+                }
+                return selected;
+            },
+        });
+
+        if (!result.isConfirmed || !result.value) return null;
+        return result.value;
+    }
 
     document.querySelectorAll('.generate-button--api').forEach((button) => {
         button.addEventListener('click', async () => {
@@ -422,18 +651,28 @@ export function initCardGenerator() {
 
             const result = await window.Swal.fire({
                 title: 'Selecciona APIs',
-                html: `<style>
-                    .api-card{position:relative;display:flex;align-items:center;gap:.5rem;padding:.6rem .7rem;border:1px solid #393440;border-radius:10px;cursor:pointer;background:#211d27;transition:border-color .15s,background .15s}
+                html: `                <style>
+                    .api-options-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;text-align:left;width:100%;min-width:0}
+                    .api-card{position:relative;display:flex;align-items:center;gap:.5rem;min-height:44px;min-width:0;box-sizing:border-box;padding:.6rem .7rem;border:1px solid #393440;border-radius:10px;cursor:pointer;background:#211d27;transition:border-color .15s,background .15s}
                     .api-card:hover{border-color:#6c28d9}
                     .api-card:has(input:checked){border-color:#a855f7;background:#2a1f45;box-shadow:0 0 12px rgba(168,85,247,.4)}
                     .api-card input{position:absolute;opacity:0;pointer-events:none}
-                    .api-card .api-checkmark{margin-left:auto;font-size:.9rem;color:#a855f7;opacity:0}
+                    .api-card .api-checkmark{margin-left:auto;font-size:.9rem;color:#a855f7;opacity:0;flex-shrink:0}
                     .api-card:has(input:checked) .api-checkmark{opacity:1}
+                    .api-card--down{opacity:.5;cursor:not-allowed}
+                    .api-card span{min-width:0;overflow-wrap:anywhere}
+                    .api-konami-hint{margin:0 0 .7rem;padding:.5rem .65rem;border:1px solid rgba(168,85,247,.45);border-radius:9px;background:rgba(168,85,247,.12);color:#d8b4fe;font-size:.78rem;text-align:left}
+                    .swal2-actions .swal2-confirm,.swal2-actions .swal2-cancel{min-height:44px}
+                    @media (max-width:420px){.api-options-grid{grid-template-columns:1fr}}
                 </style>
-                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;text-align:left">${apiOptions
+                ${state.konamiUnlocked ? '<p class="api-konami-hint">Código Konami activo: si eliges solo Pokémon y presionas Obtener, podrás seleccionar uno específico.</p>' : ''}
+                <div class="api-options-grid">${apiOptions
                     .map((option) => {
                         const down = state.apiStatus[option.value] === false;
-                        return `<label class="api-card${down ? ' api-card--down' : ''}" ${down ? 'style="opacity:.5;cursor:not-allowed"' : ''}>${option.icon}<input type="checkbox" class="api-check" value="${option.value}" ${down ? 'disabled' : ''} ${state.lastApiSelection.includes(option.value) && !down ? 'checked' : ''}> <span style="font-size:.9rem">${option.label}${down ? ' <small style="color:#ef4444">(no disponible)</small>' : ''}</span><span class="api-checkmark">✓</span></label>`;
+                        const label = option.value === 'pokemon' && state.konamiUnlocked
+                            ? `${option.label} <small style="color:#c084fc">(elegir específico)</small>`
+                            : option.label;
+                        return `<label class="api-card${down ? ' api-card--down' : ''}">${option.icon}<input type="checkbox" class="api-check" value="${option.value}" ${down ? 'disabled' : ''} ${state.lastApiSelection.includes(option.value) && !down ? 'checked' : ''}> <span style="font-size:.9rem">${label}${down ? ' <small style="color:#ef4444">(no disponible)</small>' : ''}</span><span class="api-checkmark">✓</span></label>`;
                     }).join('')}</div>`,
                 confirmButtonText: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:6px"><path d="M5 12h14M13 6l6 6-6 6"/></svg> Obtener',
                 cancelButtonText: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:6px"><path d="M18 6L6 18M6 6l12 12"/></svg> Cancelar',
@@ -453,8 +692,18 @@ export function initCardGenerator() {
             if (!result.isConfirmed || !result.value) return;
 
             state.lastApiSelection = result.value;
-            const type = state.lastApiSelection[Math.floor(Math.random() * state.lastApiSelection.length)];
 
+            if (state.konamiUnlocked && result.value.length === 1 && result.value[0] === 'pokemon') {
+                const selected = await promptSpecificPokemon();
+                if (!selected) return;
+                state.specificPokemonId = selected.id;
+                elements.name.value = 'pokemon';
+                updatePreview();
+                generateButton.click();
+                return;
+            }
+
+            const type = state.lastApiSelection[Math.floor(Math.random() * state.lastApiSelection.length)];
             elements.name.value = type;
             updatePreview();
             generateButton.click();
