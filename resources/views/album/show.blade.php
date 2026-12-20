@@ -35,11 +35,86 @@
         text-transform: uppercase;
     }
 
+    .album-detail-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
     .album-detail-heading h1 {
         margin: 0;
         font-size: clamp(2.25rem, 7vw, 4.75rem);
         letter-spacing: -.07em;
         line-height: .95;
+    }
+
+    .share-collection-qr-button {
+        padding: .7rem 1.1rem;
+        border: 1px solid #8b5cf6;
+        border-radius: 999px;
+        background: #8b5cf6;
+        color: #fff;
+        font: inherit;
+        font-size: .82rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+
+    .share-collection-qr-button:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgb(139 92 246 / 35%);
+    }
+
+    .share-collection-qr-button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    .album-detail-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: .6rem;
+        margin-left: auto;
+    }
+
+    .album-detail-json-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: .5rem;
+    }
+
+    .collection-json-button {
+        padding: .55rem .95rem;
+        border: 1px solid #8b5cf6;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: .78rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+    }
+
+    .collection-json-button:hover:not(:disabled) {
+        transform: translateY(-2px);
+        background: rgb(139 92 246 / 12%);
+        box-shadow: 0 8px 24px rgb(139 92 246 / 20%);
+    }
+
+    .collection-json-button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    .collection-json-button[hidden],
+    .share-collection-qr-button[hidden] {
+        display: none;
     }
 
     .collection-card-grid {
@@ -255,7 +330,7 @@
     }
 
     .card-qr-dialog-body img {
-        width: min(320px, 100%);
+        width: min(340px, 100%);
         height: auto;
         border-radius: 8px;
         background: #fff;
@@ -488,6 +563,19 @@
     }
 
     @media (max-width: 600px) {
+        .album-detail-actions {
+            width: 100%;
+            align-items: stretch;
+        }
+        .album-detail-actions .share-collection-qr-button {
+            width: 100%;
+        }
+        .album-detail-json-actions {
+            justify-content: stretch;
+        }
+        .collection-json-button {
+            flex: 1 1 0;
+        }
         .collection-card-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
@@ -523,7 +611,45 @@
         <header class="album-detail-heading">
             <a href="{{ route('album.index') }}">← Volver a colecciones</a>
             <p>INFEST Collection</p>
-            <h1>Detalle de colección</h1>
+            <div class="album-detail-title-row">
+                <h1>Detalle de colección</h1>
+                <div class="album-detail-actions">
+                    <button
+                        class="share-collection-qr-button"
+                        type="button"
+                        data-share-collection-qr
+                        disabled
+                    >
+                        Compartir colección en un QR
+                    </button>
+                    <div class="album-detail-json-actions">
+                        <button
+                            class="collection-json-button"
+                            type="button"
+                            data-download-collection-json
+                            disabled
+                            hidden
+                        >
+                            Descargar JSON
+                        </button>
+                        <button
+                            class="collection-json-button"
+                            type="button"
+                            data-import-collection-json
+                            disabled
+                            hidden
+                        >
+                            Importar JSON
+                        </button>
+                        <input
+                            type="file"
+                            accept=".json,application/json"
+                            data-import-collection-json-input
+                            hidden
+                        >
+                    </div>
+                </div>
+            </div>
         </header>
 
         <section aria-label="Cartas de la colección">

@@ -1,5 +1,13 @@
 import QRCode from 'qrcode';
 import {
+    buildCollectionDownloadFilename,
+    buildCollectionJsonPayload,
+    createCollectionShare,
+    importCollectionEntries,
+    makeQrSerializable,
+    parseCollectionImport,
+} from './collectionQr.js';
+import {
     cardService,
     collectionService,
     inventoryService,
@@ -95,30 +103,6 @@ function getCategoryPresentation(card) {
     };
 }
 
-function makeQrSerializable(value) {
-    if (value instanceof Blob) {
-        return {
-            type: value.type,
-            size: value.size,
-        };
-    }
-
-    if (Array.isArray(value)) {
-        return value.map((item) => makeQrSerializable(item));
-    }
-
-    if (value && typeof value === 'object') {
-        return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => [
-                key,
-                makeQrSerializable(item),
-            ]),
-        );
-    }
-
-    return value;
-}
-
 async function getAbsoluteCardImageUrl(card) {
     const image = createCardImage(card);
 
@@ -160,7 +144,7 @@ async function getAbsoluteCardImageUrl(card) {
     ).href;
 }
 
-async function openCardQr(card, quantity, collection) {
+function prepareQrDialog(title, alt) {
     const dialog = document.querySelector('[data-card-qr-dialog]');
     const qrImage = dialog?.querySelector('[data-card-qr-image]');
     const qrStatus = dialog?.querySelector('[data-card-qr-status]');
@@ -168,16 +152,18 @@ async function openCardQr(card, quantity, collection) {
     const qrLoading = dialog?.querySelector('[data-card-qr-loading]');
 
     if (!dialog || !qrImage || !qrStatus) {
-        return;
+        return null;
     }
 
-    // Mostrar diálogo inmediatamente.
     qrImage.hidden = true;
-    qrLoading && (qrLoading.hidden = false);
+    if (qrLoading) {
+        qrLoading.hidden = false;
+    }
     qrStatus.textContent = 'Generando código QR...';
+    qrImage.alt = alt;
 
     if (qrTitle) {
-        qrTitle.textContent = card.name;
+        qrTitle.textContent = title;
     }
 
     if (!dialog.open) {
@@ -186,6 +172,37 @@ async function openCardQr(card, quantity, collection) {
         } else {
             dialog.setAttribute('open', '');
         }
+    }
+
+    return { qrImage, qrStatus, qrLoading };
+}
+
+async function renderQrDialog(elements, payload, options) {
+    try {
+        const generatedImage = await QRCode.toDataURL(payload, options.qrOptions);
+
+        elements.qrImage.src = generatedImage;
+        elements.qrImage.hidden = false;
+        elements.qrStatus.textContent = options.successMessage ?? '';
+    } catch (error) {
+        elements.qrImage.hidden = true;
+        elements.qrStatus.textContent = options.errorMessage;
+        console.error(options.logMessage, error);
+    } finally {
+        if (elements.qrLoading) {
+            elements.qrLoading.hidden = true;
+        }
+    }
+}
+
+async function openCardQr(card, quantity, collection) {
+    const elements = prepareQrDialog(
+        card.name,
+        'Código QR con toda la información de la carta',
+    );
+
+    if (!elements) {
+        return;
     }
 
     try {
@@ -202,31 +219,155 @@ async function openCardQr(card, quantity, collection) {
             quantity,
         };
 
-        const generatedImage = await QRCode.toDataURL(
-            JSON.stringify(payload),
-            {
+        await renderQrDialog(elements, JSON.stringify(payload), {
+            qrOptions: {
                 width: 320,
                 margin: 2,
                 errorCorrectionLevel: 'M',
-            }
+            },
+            errorMessage:
+                'No fue posible generar el QR. La carta contiene demasiada información.',
+            logMessage: 'No fue posible generar el QR de la carta.',
+        });
+    } catch (error) {
+        elements.qrImage.hidden = true;
+        elements.qrStatus.textContent =
+            'No fue posible generar el QR. La carta contiene demasiada información.';
+        if (elements.qrLoading) {
+            elements.qrLoading.hidden = true;
+        }
+        console.error('No fue posible generar el QR de la carta.', error);
+    }
+}
+
+async function openCollectionQr(entries, collection) {
+    const elements = prepareQrDialog(
+        `${collection.name} · ${entries.length} carta(s)`,
+        'Código QR con todas las cartas de la colección',
+    );
+
+    if (!elements) {
+        return;
+    }
+
+    try {
+        const cards = await Promise.all(
+            entries.map(async ({ card, quantity }) => ({
+                card: {
+                    ...makeQrSerializable(card),
+                    imageUrl: await getAbsoluteCardImageUrl(card),
+                    image: "",
+                },
+                quantity,
+            })),
         );
 
-        qrImage.src = generatedImage;
-        qrImage.hidden = false;
-        qrStatus.textContent = '';
+        const share = await createCollectionShare(
+            collection,
+            cards,
+            document.querySelector('meta[name="csrf-token"]')?.content,
+        );
 
+        await renderQrDialog(elements, share.url, {
+            qrOptions: {
+                width: 320,
+                margin: 2,
+                errorCorrectionLevel: 'M',
+            },
+            successMessage: 'Enlace válido por 24 horas.',
+            errorMessage:
+                'No fue posible generar el QR de la colección.',
+            logMessage: 'No fue posible generar el QR de la colección.',
+        });
     } catch (error) {
-        qrImage.hidden = true;
-        qrStatus.textContent =
-            'No fue posible generar el QR. La carta contiene demasiada información.';
-
-        console.error('No fue posible generar el QR de la carta.', error);
-
-    } finally {
-        if (qrLoading) {
-            qrLoading.hidden = true;
+        elements.qrImage.hidden = true;
+        elements.qrStatus.textContent = error instanceof Error && error.message
+            ? error.message
+            : 'No fue posible generar el QR de la colección.';
+        if (elements.qrLoading) {
+            elements.qrLoading.hidden = true;
         }
+        console.error('No fue posible generar el QR de la colección.', error);
     }
+}
+
+async function downloadCollectionJson(entries, collection) {
+    const cards = await Promise.all(
+        entries.map(async ({ card, quantity }) => ({
+            card: {
+                ...makeQrSerializable(card),
+                imageUrl: await getAbsoluteCardImageUrl(card),
+                image: "",
+            },
+            quantity,
+        })),
+    );
+
+    const payload = buildCollectionJsonPayload(collection, cards);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = buildCollectionDownloadFilename(collection);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[character]));
+}
+
+function formatImportFailures(failures) {
+    return failures
+        .map((failure) => {
+            const label = failure.name
+                ? ` (${escapeHtml(failure.name)})`
+                : '';
+            return `Entrada ${failure.index + 1}${label}: ${escapeHtml(failure.message)}`;
+        })
+        .join('<br>');
+}
+
+function showImportResult(result) {
+    const failuresHtml = result.failures.length > 0
+        ? `<br><br>${formatImportFailures(result.failures)}`
+        : '';
+
+    if (result.imported > 0) {
+        const hasFailures = result.failures.length > 0;
+
+        Swal.fire({
+            toast: !hasFailures,
+            position: 'top-end',
+            icon: hasFailures ? 'warning' : 'success',
+            title: `${result.imported} carta(s) importada(s)`,
+            html: hasFailures ? failuresHtml : undefined,
+            showConfirmButton: hasFailures,
+            timer: hasFailures ? undefined : 2200,
+            background: '#18181b',
+            color: '#f4f4f5',
+        });
+        return;
+    }
+
+    Swal.fire({
+        icon: 'error',
+        title: 'No se pudo importar ninguna carta',
+        html: failuresHtml || 'Revisa el archivo e inténtalo nuevamente.',
+        background: '#18181b',
+        color: '#f4f4f5',
+    });
 }
 
 function initializeCardQrDialog() {
@@ -532,7 +673,27 @@ export async function initializeCollectionDetail(container, collectionId, active
     container.setAttribute('data-loaded-collection-id', collectionId);
 
     const filtersContainer = document.querySelector('[data-collection-filters]');
+    const shareCollectionButton = document.querySelector('[data-share-collection-qr]');
+    const downloadJsonButton = document.querySelector('[data-download-collection-json]');
+    const importJsonButton = document.querySelector('[data-import-collection-json]');
+    const importJsonInput = document.querySelector('[data-import-collection-json-input]');
+    const jsonActionButtons = [downloadJsonButton, importJsonButton].filter(Boolean);
     const selectedCardIds = new Set();
+
+    if (shareCollectionButton) {
+        shareCollectionButton.disabled = true;
+        shareCollectionButton.onclick = null;
+    }
+
+    jsonActionButtons.forEach((button) => {
+        button.disabled = true;
+        button.onclick = null;
+    });
+
+    if (importJsonInput) {
+        importJsonInput.onchange = null;
+        importJsonInput.value = '';
+    }
 
     try {
         const collections = await collectionService.getCollections();
@@ -554,8 +715,18 @@ export async function initializeCollectionDetail(container, collectionId, active
         if (inventory.length === 0) {
             container.textContent = 'Esta colección todavía no tiene cartas.';
             if (filtersContainer) filtersContainer.hidden = true;
+            if (shareCollectionButton) shareCollectionButton.hidden = true;
+            jsonActionButtons.forEach((button) => {
+                button.hidden = true;
+            });
             return;
         }
+
+        if (shareCollectionButton) shareCollectionButton.hidden = false;
+        jsonActionButtons.forEach((button) => {
+            button.hidden = false;
+            button.disabled = false;
+        });
 
         initializeCardQrDialog();
         const toolbar = createSelectionToolbar();
@@ -678,9 +849,11 @@ export async function initializeCollectionDetail(container, collectionId, active
         };
 
         // Renderizado eficiente de cartas
+        const qrEntries = [];
         for (const item of inventory) {
             const card = await cardService.getCardById(item.cardId);
             if (!card) continue;
+            qrEntries.push({ card, quantity: item.quantity });
 
             const figure = document.createElement('figure');
             figure.className = 'collection-card';
@@ -825,9 +998,95 @@ export async function initializeCollectionDetail(container, collectionId, active
         updateCollectionTypeFilters(container, filtersContainer);
         updateSelectionUI();
 
+        if (shareCollectionButton) {
+            shareCollectionButton.disabled = qrEntries.length === 0;
+            shareCollectionButton.onclick = () => {
+                openCollectionQr(qrEntries, collection);
+            };
+        }
+
+        if (downloadJsonButton) {
+            downloadJsonButton.disabled = qrEntries.length === 0;
+            downloadJsonButton.onclick = async () => {
+                if (qrEntries.length === 0) {
+                    return;
+                }
+
+                downloadJsonButton.disabled = true;
+
+                try {
+                    await downloadCollectionJson(qrEntries, collection);
+                } catch (error) {
+                    console.error('No fue posible descargar el JSON de la colección.', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'No fue posible descargar el JSON',
+                        text: error instanceof Error && error.message
+                            ? error.message
+                            : 'Inténtalo nuevamente.',
+                        background: '#18181b',
+                        color: '#f4f4f5',
+                    });
+                } finally {
+                    downloadJsonButton.disabled = false;
+                }
+            };
+        }
+
+        if (importJsonButton && importJsonInput) {
+            importJsonButton.disabled = false;
+            importJsonButton.onclick = () => {
+                importJsonInput.value = '';
+                importJsonInput.click();
+            };
+            importJsonInput.onchange = async () => {
+                const file = importJsonInput.files?.[0];
+
+                if (!file) {
+                    return;
+                }
+
+                importJsonButton.disabled = true;
+
+                try {
+                    const text = await file.text();
+                    const { entries } = parseCollectionImport(text);
+                    const result = await importCollectionEntries(
+                        collection.id,
+                        entries,
+                        { cardService, inventoryService, collectionService },
+                    );
+
+                    showImportResult(result);
+
+                    if (result.imported > 0) {
+                        await initializeCollectionDetail(container, collection.id);
+                    }
+                } catch (error) {
+                    console.error('No fue posible importar el JSON de la colección.', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'No fue posible importar el archivo',
+                        text: error instanceof Error && error.message
+                            ? error.message
+                            : 'Revisa el archivo e inténtalo nuevamente.',
+                        background: '#18181b',
+                        color: '#f4f4f5',
+                    });
+                } finally {
+                    importJsonButton.disabled = false;
+                    importJsonInput.value = '';
+                }
+            };
+        }
+
     } catch (error) {
         console.error(error);
         container.textContent = error.message;
+        if (shareCollectionButton) shareCollectionButton.disabled = true;
+        jsonActionButtons.forEach((button) => {
+            button.disabled = true;
+        });
     }
 }
 

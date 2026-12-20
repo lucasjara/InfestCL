@@ -38,7 +38,8 @@ export class CardService {
         let id;
 
         if (requiresUuid) {
-            id = this.createUuid();
+            const providedId = String(data.id ?? '').trim();
+            id = providedId || this.createUuid();
         } else if (type === 'pokemon' || type === 'dragonball' || type === 'minecraft' || type === 'witcher3' || type === 'harrypotter') {
             id = String(data.id ?? (
                 data.externalId ? `${type}-${data.externalId}` : ''

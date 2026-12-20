@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AlbumShareController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\TournamentController;
@@ -63,5 +64,19 @@ Route::middleware([
     ]);
 
     Route::post('/cards/generate-ai', [CardController::class, 'generateAI']);
+
+});
+
+Route::middleware('throttle:public-api')->group(function () {
+
+    Route::post('/album-shares', [
+        AlbumShareController::class,
+        'store',
+    ])->name('album-shares.store');
+
+    Route::get('/album-shares/{token}', [
+        AlbumShareController::class,
+        'show',
+    ])->name('album-shares.show');
 
 });
