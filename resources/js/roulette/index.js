@@ -1,5 +1,6 @@
 import { setActiveScreen } from './navigation.js';
 import {
+    ROULETTE_STORAGE_KEY,
     createRouletteState,
     getGlobalElapsedSeconds,
     recordChallengeOutcome,
@@ -15,9 +16,13 @@ import {
     playInterfaceSound,
 } from './ui.js';
 import {
+    chooseComputerMove,
     createRockPaperScissorsGame,
     getComputerChoice,
+    getMostUsedChoice,
     playRockPaperScissorsRound,
+    playRockPaperScissorsTimeout,
+    setRockPaperScissorsDifficulty,
 } from './rock-paper-scissors.js';
 import {
     addSurvivalScore,
@@ -28,14 +33,25 @@ import {
     updateSpaceStage,
 } from './space-defender.js';
 import {
+    TRIVIA_TIME_LIMIT_SECONDS,
+    createTriviaAnswerButton,
     createTriviaGame,
     fetchTriviaQuestions,
+    getRecentlySeenQuestions,
+    rememberTriviaQuestions,
     resolveTriviaAnswer,
 } from './trivia.js';
 import {
+    MAZE_TIME_LIMIT_SECONDS,
     createMazeGame,
     moveMazePlayer,
 } from './maze.js';
+
+try {
+    window.localStorage.removeItem(ROULETTE_STORAGE_KEY);
+} catch {
+    // localStorage can be unavailable in private contexts.
+}
 
 const state = createRouletteState();
 
@@ -78,13 +94,33 @@ const infestMasterBadge = document.querySelector('[data-infest-master-badge]');
 const speedMasterBadge = document.querySelector('[data-speed-master-badge]');
 const abandonDialog = document.querySelector('[data-abandon-dialog]');
 const rpsScreen = document.querySelector('[data-rps-screen]');
+const rpsCard = document.querySelector('[data-rps-card]');
 const rpsChoiceButtons = document.querySelectorAll('[data-rps-choice]');
 const rpsPlayerChoice = document.querySelector('[data-rps-player-choice]');
 const rpsComputerChoice = document.querySelector('[data-rps-computer-choice]');
+const rpsPlayerIcon = document.querySelector('[data-rps-player-icon]');
+const rpsComputerIcon = document.querySelector('[data-rps-computer-icon]');
 const rpsRoundResult = document.querySelector('[data-rps-round-result]');
+const rpsRoundClock = document.querySelector('[data-rps-round-clock]');
+const rpsRoundNumber = document.querySelector('[data-rps-round-number]');
+const rpsRoundTimer = document.querySelector('[data-rps-round-timer]');
+const rpsRoundFill = document.querySelector('[data-rps-round-fill]');
+const rpsChoices = document.querySelector('[data-rps-choices]');
+const rpsConfetti = document.querySelector('[data-rps-confetti]');
+const rpsDifficultyButtons = document.querySelectorAll('[data-rps-difficulty]');
+const rpsDifficultyDescription = document.querySelector('[data-rps-difficulty-description]');
 const rpsPlayerWins = document.querySelector('[data-rps-player-wins]');
 const rpsComputerWins = document.querySelector('[data-rps-computer-wins]');
 const rpsRounds = document.querySelector('[data-rps-rounds]');
+const rpsTies = document.querySelector('[data-rps-ties]');
+const rpsPlayerPips = document.querySelector('[data-rps-player-pips]');
+const rpsComputerPips = document.querySelector('[data-rps-computer-pips]');
+const rpsSummary = document.querySelector('[data-rps-summary]');
+const rpsSummaryRounds = document.querySelector('[data-rps-summary-rounds]');
+const rpsSummaryTies = document.querySelector('[data-rps-summary-ties]');
+const rpsSummaryFavorite = document.querySelector('[data-rps-summary-favorite]');
+const rpsSummaryTime = document.querySelector('[data-rps-summary-time]');
+const rpsResultHistory = document.querySelector('[data-rps-result-history]');
 const spaceScreen = document.querySelector('[data-space-screen]');
 const spaceCanvas = document.querySelector('[data-space-canvas]');
 const spaceScore = document.querySelector('[data-space-score]');
@@ -93,20 +129,29 @@ const spaceControlButtons = document.querySelectorAll('[data-space-control]');
 const triviaScreen = document.querySelector('[data-trivia-screen]');
 const triviaProgress = document.querySelector('[data-trivia-progress]');
 const triviaDifficulty = document.querySelector('[data-trivia-difficulty]');
+const triviaCategory = document.querySelector('[data-trivia-category]');
 const triviaQuestion = document.querySelector('[data-trivia-question]');
 const triviaAnswers = document.querySelector('[data-trivia-answers]');
 const triviaFeedback = document.querySelector('[data-trivia-feedback]');
 const mazeScreen = document.querySelector('[data-maze-screen]');
 const mazeCanvas = document.querySelector('[data-maze-canvas]');
 const mazeControlButtons = document.querySelectorAll('[data-maze-control]');
+const mazeDistance = document.querySelector('[data-maze-distance]');
+const mazeStatus = document.querySelector('[data-maze-status]');
+const resetProgressButton = document.querySelector('[data-reset-progress]');
 let countdownInterval = null;
 let currentRouletteRotation = 0;
 let individualTimerRemaining = null;
 let activeGame = false;
 let rpsGame = createRockPaperScissorsGame();
+let rpsDifficulty = 'normal';
+let rpsRoundTimerId = null;
+let rpsRevealTimeouts = [];
+let rpsLastChoice = null;
 let spaceGame = createSpaceDefenderGame();
 let spaceAnimationFrame = null;
 let triviaGame = createTriviaGame();
+let triviaAbortController = null;
 let mazeGame = createMazeGame();
 
 const challengeColors = {
@@ -144,6 +189,30 @@ function stopIndividualTimer() {
     }
 }
 
+function startChallengeIndividualTimer(seconds) {
+    individualTimeWrapper.hidden = false;
+    document.querySelectorAll('[data-individual-time]').forEach((element) => {
+        element.textContent = `${seconds}s`;
+    });
+    startIndividualTimer(seconds, () => {
+        if (!activeGame) {
+            return;
+        }
+        if (state.selectedId === 'trivia') {
+            finishTrivia();
+            return;
+        }
+        showResult('defeat', {
+            timeUsedSeconds: seconds,
+            score: state.selectedId === 'rock-paper-scissors'
+                ? rpsGame.playerWins
+                : state.selectedId === 'maze'
+                    ? (mazeGame.won ? 1 : 0)
+                    : 0,
+        });
+    });
+}
+
 function centerActiveGame() {
     window.requestAnimationFrame(() => {
         const screen = document.querySelector(`[data-roulette-screen="${state.activeScreen}"]`);
@@ -157,14 +226,22 @@ function centerActiveGame() {
 
         const cardTop = card.getBoundingClientRect().top + window.scrollY;
         const visibleHeight = window.innerHeight;
-        const targetTop = Math.max(0, cardTop - Math.max(16, (visibleHeight - card.offsetHeight) / 2));
+        const centeredOffset = (visibleHeight - card.offsetHeight) / 2;
+        const preferredOffset = Math.max(32, centeredOffset - 32);
+        const targetTop = Math.max(0, cardTop - preferredOffset);
         window.scrollTo({ top: targetTop, behavior: 'auto' });
     });
 }
 
+let lastDisplayedGlobalTime = null;
+
 function updateGlobalTimerDisplay() {
     const elapsed = Math.floor(getGlobalElapsedSeconds(state));
     const formattedTime = formatTime(elapsed);
+    if (formattedTime === lastDisplayedGlobalTime) {
+        return;
+    }
+    lastDisplayedGlobalTime = formattedTime;
     if (timer) {
         timer.textContent = formattedTime;
     }
@@ -181,6 +258,12 @@ function renderProgress() {
     if (progress) {
         progress.textContent = `${completed}/4`;
         progress.setAttribute('aria-label', `${completed} de 4 experiencias completadas`);
+    }
+    if (resetProgressButton) {
+        const hasProgress = completed > 0
+            || state.history.length > 0
+            || state.challenges.some((challenge) => challenge.attempts > 0);
+        resetProgressButton.hidden = !hasProgress;
     }
     if (completedCount) {
         completedCount.textContent = `${completed}/4`;
@@ -301,27 +384,396 @@ const rpsLabels = {
     scissors: 'Tijera',
 };
 
-const rpsIcons = {
-    rock: '✊',
-    paper: '✋',
-    scissors: '✌️',
+
+const RPS_DIFFICULTY_COPY = {
+    easy: 'Fácil: la computadora elige al azar.',
+    normal: 'Normal: la computadora evita repetir su última jugada.',
+    hard: 'Difícil: detecta tu jugada más usada y busca contrarrestarla.',
 };
+
+const RPS_ICON_MARKUP = {
+    rock: `<svg viewBox="0 0 64 64" role="presentation" focusable="false" xmlns="http://www.w3.org/2000/svg">
+        <path d="M18 37V26a5 5 0 0 1 10 0v-3a5 5 0 0 1 10 0v2a5 5 0 0 1 10 0v12c0 9-6 16-15 16s-15-7-15-16Z" fill="currentColor" opacity=".14"/>
+        <path d="M18 37V26a5 5 0 0 1 10 0v-3a5 5 0 0 1 10 0v2a5 5 0 0 1 10 0v12c0 9-6 16-15 16s-15-7-15-16Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/>
+        <path d="M28 23v10M38 22v11M18 31h10M18 39h9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    </svg>`,
+    paper: `<svg viewBox="0 0 64 64" role="presentation" focusable="false" xmlns="http://www.w3.org/2000/svg">
+        <path d="M20 45V23a4.5 4.5 0 0 1 9 0v12-17a4.5 4.5 0 0 1 9 0v17-15a4.5 4.5 0 0 1 9 0v15-9a4.5 4.5 0 0 1 9 0v19c0 6-5 11-11 11H31c-6 0-11-5-11-11Z" fill="currentColor" opacity=".14"/>
+        <path d="M20 45V23a4.5 4.5 0 0 1 9 0v12-17a4.5 4.5 0 0 1 9 0v17-15a4.5 4.5 0 0 1 9 0v15-9a4.5 4.5 0 0 1 9 0v19c0 6-5 11-11 11H31c-6 0-11-5-11-11Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/>
+    </svg>`,
+    scissors: `<svg viewBox="0 0 64 64" role="presentation" focusable="false" xmlns="http://www.w3.org/2000/svg">
+        <path d="M21 14 43 42M43 14 21 42" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="16" cy="47" r="6" fill="none" stroke="currentColor" stroke-width="3.4"/>
+        <circle cx="48" cy="47" r="6" fill="none" stroke="currentColor" stroke-width="3.4"/>
+        <circle cx="16" cy="47" r="1.8" fill="currentColor"/>
+        <circle cx="48" cy="47" r="1.8" fill="currentColor"/>
+    </svg>`,
+};
+
+function getRpsIconMarkup(choice) {
+    return RPS_ICON_MARKUP[choice] ?? '';
+}
+
+function renderRpsDifficulty() {
+    rpsDifficultyButtons.forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.rpsDifficulty === rpsDifficulty));
+    });
+    if (rpsDifficultyDescription) {
+        rpsDifficultyDescription.textContent = RPS_DIFFICULTY_COPY[rpsDifficulty];
+    }
+}
+
+function renderRpsOptionIcons() {
+    rpsChoiceButtons.forEach((button) => {
+        const host = button.querySelector('[data-rps-option-icon]');
+        if (host && !host.firstChild) {
+            host.innerHTML = getRpsIconMarkup(button.dataset.rpsChoice);
+        }
+    });
+}
+
+function updateRpsPips(host, wins) {
+    if (!host) {
+        return;
+    }
+    Array.from(host.children).forEach((pip, index) => {
+        pip.classList.toggle('is-won', index < wins);
+    });
+}
 
 function renderRockPaperScissors() {
     rpsPlayerWins.textContent = String(rpsGame.playerWins);
     rpsComputerWins.textContent = String(rpsGame.computerWins);
     rpsRounds.textContent = `${rpsGame.decisiveRounds}/3`;
+    if (rpsTies) {
+        rpsTies.textContent = String(rpsGame.ties);
+    }
+    updateRpsPips(rpsPlayerPips, rpsGame.playerWins);
+    updateRpsPips(rpsComputerPips, rpsGame.computerWins);
+}
+
+function clearRpsRoundTimer() {
+    if (rpsRoundTimerId) {
+        window.clearInterval(rpsRoundTimerId);
+        rpsRoundTimerId = null;
+    }
+}
+
+function clearRpsRevealTimeouts() {
+    rpsRevealTimeouts.forEach((timer) => window.clearTimeout(timer));
+    rpsRevealTimeouts = [];
+}
+
+function clearRpsTimers() {
+    clearRpsRoundTimer();
+    clearRpsRevealTimeouts();
+}
+
+function scheduleRpsReveal(callback, delay) {
+    rpsRevealTimeouts.push(window.setTimeout(callback, delay));
+}
+
+function setRpsButtonsDisabled(disabled) {
+    rpsChoiceButtons.forEach((button) => {
+        button.disabled = disabled;
+    });
+}
+
+function focusRpsChoice(choice) {
+    const buttons = Array.from(rpsChoiceButtons);
+    const target = buttons.find((button) => button.dataset.rpsChoice === choice) ?? buttons[0];
+    target?.focus({ preventScroll: true });
+}
+
+function setRpsClock(remainingMs) {
+    const safeRemaining = Math.max(0, remainingMs);
+    if (rpsRoundTimer) {
+        rpsRoundTimer.textContent = `${Math.ceil(safeRemaining / 1000)}s`;
+    }
+    if (rpsRoundFill) {
+        rpsRoundFill.style.width = `${Math.min(100, (safeRemaining / 5000) * 100)}%`;
+    }
+    rpsRoundClock?.classList.toggle('is-urgent', safeRemaining <= 2000);
+}
+
+function buildRpsSummary(timeUsedSeconds) {
+    return {
+        rounds: rpsGame.decisiveRounds,
+        ties: rpsGame.ties,
+        favorite: getMostUsedChoice(rpsGame.playerChoices),
+        timeUsedSeconds,
+        history: rpsGame.history.map((entry, index) => ({ ...entry, round: index + 1 })).slice(-5),
+    };
+}
+
+function renderRpsResultSummary(summary) {
+    if (!rpsSummary) {
+        return;
+    }
+    if (!summary) {
+        rpsSummary.hidden = true;
+        rpsResultHistory?.replaceChildren();
+        return;
+    }
+
+    rpsSummary.hidden = false;
+    if (rpsSummaryRounds) {
+        rpsSummaryRounds.textContent = String(summary.rounds);
+    }
+    if (rpsSummaryTies) {
+        rpsSummaryTies.textContent = String(summary.ties);
+    }
+    if (rpsSummaryFavorite) {
+        rpsSummaryFavorite.textContent = summary.favorite ? rpsLabels[summary.favorite] : 'Sin jugadas';
+    }
+    if (rpsSummaryTime) {
+        rpsSummaryTime.textContent = formatTime(summary.timeUsedSeconds ?? 0);
+    }
+    if (!rpsResultHistory) {
+        return;
+    }
+
+    const rows = (summary.history ?? []).map((entry) => {
+        const row = document.createElement('p');
+        const label = document.createElement('span');
+        const outcome = document.createElement('strong');
+        const player = entry.playerChoice ? rpsLabels[entry.playerChoice] : 'Sin jugada';
+        const computer = rpsLabels[entry.computerChoice] ?? '-';
+        const resultLabel = entry.result === 'victory'
+            ? 'Victoria'
+            : entry.result === 'tie'
+                ? 'Empate'
+                : 'Derrota';
+        label.textContent = `Ronda ${entry.round}: ${player} vs ${computer}`;
+        outcome.textContent = resultLabel;
+        outcome.dataset.outcome = entry.result;
+        row.append(label, outcome);
+        return row;
+    });
+    rpsResultHistory.replaceChildren(...rows);
+}
+
+function resetRpsInterface() {
+    if (rpsPlayerChoice) {
+        rpsPlayerChoice.textContent = '-';
+    }
+    if (rpsComputerChoice) {
+        rpsComputerChoice.textContent = '-';
+    }
+    if (rpsPlayerIcon) {
+        rpsPlayerIcon.innerHTML = '';
+    }
+    if (rpsComputerIcon) {
+        rpsComputerIcon.innerHTML = '';
+    }
+    rpsPlayerIcon?.closest('.rps-choice-panel')?.classList.remove('is-revealed', 'is-timeout');
+    rpsComputerIcon?.closest('.rps-choice-panel')?.classList.remove('is-revealed', 'is-timeout');
+    if (rpsRoundResult) {
+        rpsRoundResult.textContent = 'Elige tu jugada';
+        rpsRoundResult.removeAttribute('data-outcome');
+    }
+    rpsChoices?.classList.remove('is-shaking');
+    rpsCard?.classList.remove('is-won', 'is-defeated');
+    rpsRoundClock?.classList.remove('is-urgent');
+    if (rpsRoundNumber) {
+        rpsRoundNumber.textContent = '1';
+    }
+    if (rpsRoundFill) {
+        rpsRoundFill.style.width = '100%';
+    }
+    if (rpsRoundTimer) {
+        rpsRoundTimer.textContent = '5s';
+    }
+    renderRpsDifficulty();
+    renderRpsOptionIcons();
+    renderRockPaperScissors();
+}
+
+function startRpsRound() {
+    clearRpsRoundTimer();
+    if (!activeGame || state.activeScreen !== 'rock-paper-scissors' || rpsGame.finished) {
+        return;
+    }
+
+    rpsGame.locked = false;
+    setRpsButtonsDisabled(false);
+    rpsRoundResult.removeAttribute('data-outcome');
+    rpsRoundResult.textContent = rpsGame.history.length ? 'Nueva ronda: elige tu jugada' : 'Elige tu jugada';
+    if (rpsPlayerIcon) {
+        rpsPlayerIcon.innerHTML = '';
+    }
+    if (rpsComputerIcon) {
+        rpsComputerIcon.innerHTML = '';
+    }
+    rpsPlayerChoice.textContent = '-';
+    rpsComputerChoice.textContent = '-';
+    rpsPlayerIcon?.closest('.rps-choice-panel')?.classList.remove('is-revealed', 'is-timeout');
+    rpsComputerIcon?.closest('.rps-choice-panel')?.classList.remove('is-revealed');
+    rpsCard?.classList.remove('is-won', 'is-defeated');
+
+    if (rpsRoundNumber) {
+        rpsRoundNumber.textContent = String(rpsGame.history.length + 1);
+    }
+
+    const duration = 5000;
+    const deadline = performance.now() + duration;
+    setRpsClock(duration);
+    rpsRoundTimerId = window.setInterval(() => {
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) {
+            clearRpsRoundTimer();
+            setRpsClock(0);
+            handleRpsTimeout();
+            return;
+        }
+        setRpsClock(remaining);
+    }, 100);
+
+    focusRpsChoice(rpsLastChoice);
+}
+
+function handleRpsTimeout() {
+    if (!activeGame || state.activeScreen !== 'rock-paper-scissors' || rpsGame.finished || rpsGame.locked) {
+        return;
+    }
+
+    const computerChoice = chooseComputerMove(rpsDifficulty, rpsGame.playerChoices, rpsGame.computerChoices);
+    const result = playRockPaperScissorsTimeout(rpsGame, computerChoice);
+    beginRpsReveal(null, computerChoice, result, true);
+}
+
+function handleRpsChoice(choice) {
+    if (!activeGame || state.activeScreen !== 'rock-paper-scissors' || rpsGame.finished || rpsGame.locked) {
+        return;
+    }
+    if (!['rock', 'paper', 'scissors'].includes(choice)) {
+        return;
+    }
+
+    rpsLastChoice = choice;
+    const computerChoice = chooseComputerMove(
+        rpsDifficulty,
+        [...rpsGame.playerChoices, choice],
+        rpsGame.computerChoices,
+    );
+    const result = playRockPaperScissorsRound(rpsGame, choice, computerChoice);
+    beginRpsReveal(choice, computerChoice, result, false);
+}
+
+function burstRpsConfetti() {
+    if (!rpsConfetti || RPS_REDUCED_MOTION) {
+        return;
+    }
+
+    const colors = ['#5c36a5', '#8b5cf6', '#22c55e', '#eab308', '#ef4444'];
+    rpsConfetti.replaceChildren();
+    for (let index = 0; index < 18; index += 1) {
+        const piece = document.createElement('span');
+        piece.style.setProperty('--rps-x', `${8 + Math.random() * 84}%`);
+        piece.style.setProperty('--rps-color', colors[index % colors.length]);
+        piece.style.setProperty('--rps-rotate', `${Math.random() * 180}deg`);
+        piece.style.setProperty('--rps-delay', `${Math.random() * 0.18}s`);
+        rpsConfetti.append(piece);
+    }
+    window.setTimeout(() => rpsConfetti.replaceChildren(), 1400);
+}
+
+function beginRpsReveal(playerChoice, computerChoice, result, timedOut = false) {
+    clearRpsTimers();
+    setRpsButtonsDisabled(true);
+    rpsChoices?.classList.add('is-shaking');
+    rpsCard?.classList.remove('is-won', 'is-defeated');
+    rpsRoundResult.removeAttribute('data-outcome');
+
+    const playerPanel = rpsPlayerIcon?.closest('.rps-choice-panel');
+    const computerPanel = rpsComputerIcon?.closest('.rps-choice-panel');
+    playerPanel?.classList.remove('is-revealed');
+    computerPanel?.classList.remove('is-revealed', 'is-timeout');
+    playerPanel?.classList.toggle('is-timeout', timedOut);
+
+    if (rpsPlayerIcon) {
+        rpsPlayerIcon.innerHTML = playerChoice ? getRpsIconMarkup(playerChoice) : '';
+    }
+    if (rpsComputerIcon) {
+        rpsComputerIcon.innerHTML = '';
+    }
+    rpsPlayerChoice.textContent = playerChoice ? rpsLabels[playerChoice] : 'Sin jugada';
+    rpsComputerChoice.textContent = '...';
+
+    rpsRoundResult.textContent = 'Piedra...';
+    playInterfaceSound(state.soundEnabled, 'countdown');
+
+    scheduleRpsReveal(() => {
+        rpsRoundResult.textContent = 'Papel...';
+    }, 320);
+    scheduleRpsReveal(() => {
+        rpsRoundResult.textContent = 'Tijera...';
+    }, 640);
+    scheduleRpsReveal(() => {
+        rpsChoices?.classList.remove('is-shaking');
+        if (rpsComputerIcon) {
+            rpsComputerIcon.innerHTML = getRpsIconMarkup(computerChoice);
+        }
+        rpsComputerChoice.textContent = rpsLabels[computerChoice] ?? '-';
+        playerPanel?.classList.add('is-revealed');
+        computerPanel?.classList.add('is-revealed');
+
+        const isTie = result.roundResult === 'tie';
+        const isVictory = result.roundResult === 'victory';
+        rpsRoundResult.dataset.outcome = timedOut ? 'defeat' : result.roundResult;
+        if (timedOut) {
+            rpsRoundResult.textContent = 'Tiempo agotado: la ronda es para la computadora';
+        } else if (isTie) {
+            rpsRoundResult.textContent = 'Empate: repitan la jugada';
+        } else if (isVictory) {
+            rpsRoundResult.textContent = 'Ganaste esta ronda';
+        } else {
+            rpsRoundResult.textContent = 'La computadora ganó esta ronda';
+        }
+
+        renderRockPaperScissors();
+
+        if (isVictory) {
+            playInterfaceSound(state.soundEnabled, 'selection');
+            burstRpsConfetti();
+            rpsCard?.classList.add('is-won');
+        } else if (isTie) {
+            playInterfaceSound(state.soundEnabled, 'countdown');
+        } else {
+            playInterfaceSound(state.soundEnabled, 'defeat');
+            rpsCard?.classList.add('is-defeated');
+        }
+
+        if (result.outcome) {
+            rpsRoundTimer.textContent = 'Fin';
+            rpsRoundFill.style.width = '0%';
+            rpsRoundClock?.classList.remove('is-urgent');
+            scheduleRpsReveal(() => {
+                const elapsed = getGlobalElapsedSeconds(state);
+                showResult(result.outcome, {
+                    timeUsedSeconds: elapsed,
+                    score: rpsGame.playerWins,
+                    rpsSummary: buildRpsSummary(elapsed),
+                });
+            }, 750);
+            return;
+        }
+
+        scheduleRpsReveal(() => {
+            startRpsRound();
+        }, 950);
+    }, 980);
 }
 
 function resetRockPaperScissors() {
-    rpsGame = createRockPaperScissorsGame();
-    rpsPlayerChoice.textContent = '—';
-    rpsComputerChoice.textContent = '—';
-    rpsRoundResult.textContent = 'Elige tu jugada';
+    clearRpsTimers();
+    rpsLastChoice = null;
+    rpsGame = createRockPaperScissorsGame(rpsDifficulty);
+    setRockPaperScissorsDifficulty(rpsGame, rpsDifficulty);
     rpsChoiceButtons.forEach((button) => {
         button.disabled = false;
     });
-    renderRockPaperScissors();
+    resetRpsInterface();
 }
 
 function resetSpaceDefender() {
@@ -341,59 +793,367 @@ function resetSpaceDefender() {
     }
 }
 
+function abortTriviaFetch() {
+    if (triviaAbortController) {
+        triviaAbortController.abort();
+        triviaAbortController = null;
+    }
+}
+
 function resetTrivia() {
+    abortTriviaFetch();
     triviaGame = createTriviaGame();
-    triviaProgress.textContent = '1/5';
+    triviaProgress.textContent = `1/5`;
     triviaDifficulty.textContent = 'Fácil';
+    if (triviaCategory) {
+        triviaCategory.textContent = '—';
+    }
     triviaQuestion.textContent = 'Preparando preguntas...';
     triviaFeedback.textContent = '';
-    triviaAnswers.innerHTML = '';
+    while (triviaAnswers.firstChild) {
+        triviaAnswers.removeChild(triviaAnswers.firstChild);
+    }
+}
+
+let mazeContext = null;
+let mazeFacing = 'down';
+let mazeWalkFrame = 0;
+let mazeWalkStartedAt = 0;
+let mazeWalkFrameHandle = null;
+
+const MAZE_HERO_COLORS = {
+    outline: '#1b1530',
+    cap: '#4c1d95',
+    capLight: '#7c3aed',
+    skin: '#f2c49b',
+    skinShadow: '#dca574',
+    eye: '#171325',
+    shirt: '#6d28d9',
+    shirtLight: '#8b5cf6',
+    pants: '#312e81',
+    shoe: '#0f172a',
+    accent: '#fbbf24',
+};
+
+const MAZE_REDUCED_MOTION = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const RPS_REDUCED_MOTION = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function getMazeContext() {
+    if (!mazeCanvas) {
+        return null;
+    }
+    if (!mazeContext) {
+        mazeContext = mazeCanvas.getContext('2d');
+    }
+    return mazeContext;
+}
+
+function resizeMazeCanvas() {
+    if (!mazeCanvas) {
+        return;
+    }
+    const rect = mazeCanvas.getBoundingClientRect();
+    const cssSize = Math.max(1, Math.round(rect.width || 600));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelSize = Math.round(cssSize * dpr);
+    if (mazeCanvas.width !== pixelSize || mazeCanvas.height !== pixelSize) {
+        mazeCanvas.width = pixelSize;
+        mazeCanvas.height = pixelSize;
+    }
+}
+
+function updateMazeHud() {
+    if (mazeDistance) {
+        mazeDistance.textContent = mazeGame.remainingSteps >= 0
+            ? String(mazeGame.remainingSteps)
+            : '—';
+    }
+}
+
+function announceMaze(message) {
+    if (mazeStatus) {
+        mazeStatus.textContent = message;
+    }
 }
 
 function resetMaze() {
     mazeGame = createMazeGame();
+    mazeFacing = 'down';
+    mazeWalkFrame = 0;
+    mazeWalkStartedAt = 0;
+    updateMazeHud();
+    resizeMazeCanvas();
     drawMaze();
+    announceMaze(`Laberinto listo. Estǭs en fila 1, columna 1. Distancia a la salida: ${mazeGame.remainingSteps} pasos.`);
 }
 
-function drawMaze() {
-    if (!mazeCanvas) {
+function drawMazeHero(context, centerX, centerY, cellSize, facing, walkFrame) {
+    const unit = cellSize / 17;
+    const bob = walkFrame === 1 ? -unit * 0.7 : 0;
+    const top = centerY - unit * 7 + bob;
+    const left = centerX - unit * 5;
+    const stride = walkFrame === 1 ? 0.8 : 0;
+    const armSwing = walkFrame === 1 ? 0.5 : -0.5;
+
+    const block = (x, y, width, height, color) => {
+        context.fillStyle = color;
+        context.fillRect(left + x * unit, top + y * unit, width * unit, height * unit);
+    };
+
+    const part = (x, y, width, height, color) => {
+        block(x - 0.4, y - 0.4, width + 0.8, height + 0.8, MAZE_HERO_COLORS.outline);
+        block(x, y, width, height, color);
+    };
+
+    context.fillStyle = 'rgba(23, 19, 37, 0.16)';
+    context.beginPath();
+    context.ellipse(centerX, centerY + unit * 6.2, unit * 3.4, unit * 1.1, 0, 0, Math.PI * 2);
+    context.fill();
+
+    part(1.6 + stride, 9.2, 2.6, 4, MAZE_HERO_COLORS.pants);
+    part(5.8 - stride, 9.2, 2.6, 4, MAZE_HERO_COLORS.pants);
+    block(1.4 + stride, 12.4, 3, 1.4, MAZE_HERO_COLORS.shoe);
+    block(5.6 - stride, 12.4, 3, 1.4, MAZE_HERO_COLORS.shoe);
+
+    part(1.2, 5.4 + armSwing, 2, 3.2, MAZE_HERO_COLORS.shirt);
+    part(6.8, 5.4 - armSwing, 2, 3.2, MAZE_HERO_COLORS.shirt);
+    block(1.4, 8.1 + armSwing, 1.6, 1.3, MAZE_HERO_COLORS.skin);
+    block(7, 8.1 - armSwing, 1.6, 1.3, MAZE_HERO_COLORS.skin);
+
+    part(2, 5, 6, 5, MAZE_HERO_COLORS.shirt);
+    block(2, 5, 6, 1.1, MAZE_HERO_COLORS.shirtLight);
+    block(2.2, 8.9, 5.6, 1, MAZE_HERO_COLORS.accent);
+
+    if (facing === 'up') {
+        part(3, 6.1, 4, 3.1, MAZE_HERO_COLORS.accent);
+        block(3.6, 6.8, 2.8, 1, MAZE_HERO_COLORS.cap);
+        part(2, 0.8, 6, 4.8, MAZE_HERO_COLORS.cap);
+        block(2.2, 1.3, 5.6, 1, MAZE_HERO_COLORS.capLight);
+        block(2, 2.2, 6, 0.9, MAZE_HERO_COLORS.cap);
         return;
     }
 
-    const context = mazeCanvas.getContext('2d');
-    const cellSize = mazeCanvas.width / mazeGame.size;
-    context.clearRect(0, 0, mazeCanvas.width, mazeCanvas.height);
+    part(2, 0.8, 6, 4.8, MAZE_HERO_COLORS.skin);
+    part(1.6, -0.2, 6.8, 2.4, MAZE_HERO_COLORS.cap);
+    block(1.9, 1.1, 6.2, 0.9, MAZE_HERO_COLORS.capLight);
+    block(1.6, 2, 6.8, 1, MAZE_HERO_COLORS.cap);
+
+    if (facing === 'left') {
+        block(2, 5, 1.3, 1.3, MAZE_HERO_COLORS.skin);
+        block(3.3, 3, 1.3, 1.4, MAZE_HERO_COLORS.eye);
+        block(2, 2.1, 4.6, 0.8, MAZE_HERO_COLORS.cap);
+    } else if (facing === 'right') {
+        block(6.7, 5, 1.3, 1.3, MAZE_HERO_COLORS.skin);
+        block(5.4, 3, 1.3, 1.4, MAZE_HERO_COLORS.eye);
+        block(3.4, 2.1, 4.6, 0.8, MAZE_HERO_COLORS.cap);
+    } else {
+        block(3.3, 3, 1.2, 1.4, MAZE_HERO_COLORS.eye);
+        block(5.5, 3, 1.2, 1.4, MAZE_HERO_COLORS.eye);
+        block(4.4, 4.7, 1.2, 0.7, MAZE_HERO_COLORS.skinShadow);
+        block(1.6, 2.1, 6.8, 0.8, MAZE_HERO_COLORS.cap);
+    }
+}
+
+function updateMazeFacing(rowOffset, columnOffset) {
+    if (rowOffset < 0) {
+        mazeFacing = 'up';
+    } else if (rowOffset > 0) {
+        mazeFacing = 'down';
+    } else if (columnOffset < 0) {
+        mazeFacing = 'left';
+    } else if (columnOffset > 0) {
+        mazeFacing = 'right';
+    }
+}
+
+function startMazeWalk() {
+    if (MAZE_REDUCED_MOTION) {
+        mazeWalkFrame = 0;
+        return;
+    }
+
+    mazeWalkStartedAt = performance.now();
+    if (mazeWalkFrameHandle !== null) {
+        return;
+    }
+
+    const animate = (now) => {
+        const elapsed = now - mazeWalkStartedAt;
+        if (!activeGame || state.activeScreen !== 'maze' || elapsed > 260) {
+            mazeWalkFrame = 0;
+            mazeWalkFrameHandle = null;
+            drawMaze();
+            return;
+        }
+        mazeWalkFrame = elapsed < 90 || elapsed >= 180 ? 1 : 0;
+        drawMaze();
+        mazeWalkFrameHandle = requestAnimationFrame(animate);
+    };
+
+    mazeWalkFrameHandle = requestAnimationFrame(animate);
+}
+
+
+function drawMazeRoundedRect(context, x, y, width, height, radius) {
+    const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.lineTo(x + width - r, y);
+    context.quadraticCurveTo(x + width, y, x + width, y + r);
+    context.lineTo(x + width, y + height - r);
+    context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    context.lineTo(x + r, y + height);
+    context.quadraticCurveTo(x, y + height, x, y + height - r);
+    context.lineTo(x, y + r);
+    context.quadraticCurveTo(x, y, x + r, y);
+    context.closePath();
+}
+
+function drawMaze() {
+    const context = getMazeContext();
+    if (!context) {
+        return;
+    }
+
+    const pixelSize = mazeCanvas.width;
+    const cellSize = pixelSize / mazeGame.size;
+    const trailStart = mazeGame.trail?.[0] ?? { row: 1, column: 1 };
+    const exitX = (mazeGame.exit.column + 0.5) * cellSize;
+    const exitY = (mazeGame.exit.row + 0.5) * cellSize;
+
+    context.clearRect(0, 0, pixelSize, pixelSize);
+    context.fillStyle = '#f6f3ea';
+    context.fillRect(0, 0, pixelSize, pixelSize);
 
     mazeGame.grid.forEach((row, rowIndex) => {
         row.forEach((cell, columnIndex) => {
-            context.fillStyle = cell === 1 ? '#202331' : '#f5f3ed';
-            context.fillRect(
-                columnIndex * cellSize,
-                rowIndex * cellSize,
-                cellSize,
-                cellSize,
-            );
+            const x = columnIndex * cellSize;
+            const y = rowIndex * cellSize;
+            if ((rowIndex + columnIndex) % 2 === 0) {
+                context.fillStyle = 'rgba(120, 105, 80, 0.035)';
+                context.fillRect(x, y, cellSize, cellSize);
+            }
+            if (cell === 0 && (rowIndex * 37 + columnIndex * 19 + rowIndex * columnIndex * 3) % 13 === 0) {
+                context.fillStyle = 'rgba(54, 44, 74, 0.055)';
+                [[0.28, 0.32], [0.68, 0.64]].forEach(([dx, dy]) => {
+                    context.beginPath();
+                    context.arc(x + dx * cellSize, y + dy * cellSize, cellSize * 0.035, 0, Math.PI * 2);
+                    context.fill();
+                });
+            }
         });
     });
 
-    context.fillStyle = '#eab308';
-    context.fillRect(
-        mazeGame.exit.column * cellSize + cellSize * 0.18,
-        mazeGame.exit.row * cellSize + cellSize * 0.18,
-        cellSize * 0.64,
-        cellSize * 0.64,
-    );
+    const glow = context.createRadialGradient(exitX, exitY, cellSize * 0.05, exitX, exitY, cellSize * 0.72);
+    glow.addColorStop(0, 'rgba(251, 191, 36, 0.4)');
+    glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    context.fillStyle = glow;
+    context.fillRect(exitX - cellSize * 0.72, exitY - cellSize * 0.72, cellSize * 1.44, cellSize * 1.44);
 
+    const trailCells = new Set();
+    mazeGame.trail?.forEach(({ row, column }) => {
+        const key = `${row}:${column}`;
+        if (trailCells.has(key)) {
+            return;
+        }
+        trailCells.add(key);
+        const centerX = (column + 0.5) * cellSize;
+        const centerY = (row + 0.5) * cellSize;
+        context.fillStyle = 'rgba(92, 54, 165, 0.13)';
+        context.beginPath();
+        context.arc(centerX, centerY, cellSize * 0.17, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = 'rgba(92, 54, 165, 0.25)';
+        context.beginPath();
+        context.arc(centerX, centerY, cellSize * 0.095, 0, Math.PI * 2);
+        context.fill();
+    });
+
+    const wallInset = cellSize * 0.045;
+    const wallSize = cellSize - wallInset * 2;
+    const wallRadius = cellSize * 0.2;
+    mazeGame.grid.forEach((row, rowIndex) => {
+        row.forEach((cell, columnIndex) => {
+            if (cell !== 1) {
+                return;
+            }
+            const x = columnIndex * cellSize + wallInset;
+            const y = rowIndex * cellSize + wallInset;
+            context.fillStyle = '#202331';
+            drawMazeRoundedRect(context, x, y, wallSize, wallSize, wallRadius);
+            context.fill();
+            context.fillStyle = 'rgba(255, 255, 255, 0.07)';
+            drawMazeRoundedRect(
+                context,
+                x + wallInset * 0.9,
+                y + wallInset * 0.9,
+                wallSize - wallInset * 1.8,
+                wallSize * 0.26,
+                wallRadius * 0.55,
+            );
+            context.fill();
+        });
+    });
+
+    const startX = (trailStart.column + 0.5) * cellSize;
+    const startY = (trailStart.row + 0.5) * cellSize;
+    context.fillStyle = 'rgba(92, 54, 165, 0.12)';
+    context.beginPath();
+    context.arc(startX, startY, cellSize * 0.3, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = '#5c36a5';
+    context.lineWidth = Math.max(1, cellSize * 0.05);
+    context.beginPath();
+    context.arc(startX, startY, cellSize * 0.21, 0, Math.PI * 2);
+    context.stroke();
     context.fillStyle = '#5c36a5';
     context.beginPath();
-    context.arc(
-        (mazeGame.player.column + 0.5) * cellSize,
-        (mazeGame.player.row + 0.5) * cellSize,
-        cellSize * 0.34,
-        0,
-        Math.PI * 2,
+    context.arc(startX, startY, cellSize * 0.05, 0, Math.PI * 2);
+    context.fill();
+
+    const doorWidth = cellSize * 0.5;
+    const doorHeight = cellSize * 0.66;
+    const doorX = exitX - doorWidth / 2;
+    const doorY = exitY - doorHeight / 2 + cellSize * 0.04;
+    context.fillStyle = '#1b1530';
+    drawMazeRoundedRect(
+        context,
+        doorX - cellSize * 0.035,
+        doorY - cellSize * 0.035,
+        doorWidth + cellSize * 0.07,
+        doorHeight + cellSize * 0.07,
+        cellSize * 0.18,
     );
     context.fill();
+    context.fillStyle = '#fbbf24';
+    drawMazeRoundedRect(context, doorX, doorY, doorWidth, doorHeight, cellSize * 0.13);
+    context.fill();
+    context.fillStyle = '#fde68a';
+    drawMazeRoundedRect(
+        context,
+        doorX + doorWidth * 0.15,
+        doorY + doorHeight * 0.12,
+        doorWidth * 0.7,
+        doorHeight * 0.22,
+        cellSize * 0.06,
+    );
+    context.fill();
+    context.fillStyle = '#1b1530';
+    context.beginPath();
+    context.arc(exitX + doorWidth * 0.22, exitY + doorHeight * 0.12, Math.max(1, cellSize * 0.045), 0, Math.PI * 2);
+    context.fill();
+
+    drawMazeHero(
+        context,
+        (mazeGame.player.column + 0.5) * cellSize,
+        (mazeGame.player.row + 0.5) * cellSize,
+        cellSize,
+        mazeFacing,
+        mazeWalkFrame,
+    );
 }
 
 function moveMaze(rowOffset, columnOffset) {
@@ -401,19 +1161,27 @@ function moveMaze(rowOffset, columnOffset) {
         return;
     }
 
+    updateMazeFacing(rowOffset, columnOffset);
     const moved = moveMazePlayer(mazeGame, rowOffset, columnOffset);
     if (!moved) {
+        drawMaze();
+        announceMaze(`Movimiento bloqueado. Fila ${mazeGame.player.row + 1}, columna ${mazeGame.player.column + 1}.`);
         return;
     }
 
+    updateMazeHud();
     drawMaze();
     if (mazeGame.won) {
+        announceMaze('��Salida encontrada!');
         activeGame = false;
         showResult('victory', {
             timeUsedSeconds: getGlobalElapsedSeconds(state),
             score: 1,
         });
+        return;
     }
+    startMazeWalk();
+    announceMaze(`Fila ${mazeGame.player.row + 1}, columna ${mazeGame.player.column + 1}. Distancia a la salida: ${mazeGame.remainingSteps} pasos.`);
 }
 
 function renderTriviaQuestion() {
@@ -422,30 +1190,54 @@ function renderTriviaQuestion() {
     }
     const question = triviaGame.questions[triviaGame.currentIndex];
     const difficultyLabels = { easy: 'Fácil', medium: 'Media', hard: 'Difícil' };
-    triviaProgress.textContent = `${triviaGame.currentIndex + 1}/5`;
-    triviaDifficulty.textContent = difficultyLabels[question.difficulty] ?? question.difficulty;
-    triviaQuestion.textContent = question.question;
+    triviaProgress.textContent = `${triviaGame.currentIndex + 1}/${triviaGame.questions.length}`;
+    triviaDifficulty.textContent = difficultyLabels[question.difficulty] ?? question.difficulty ?? '—';
+    if (triviaCategory) {
+        triviaCategory.textContent = question.category || 'General';
+    }
     triviaFeedback.textContent = '';
-    triviaAnswers.innerHTML = '';
+    while (triviaAnswers.firstChild) {
+        triviaAnswers.removeChild(triviaAnswers.firstChild);
+    }
     triviaGame.answered = false;
 
     question.answers.forEach((answer, index) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'trivia-answer';
-        button.dataset.triviaAnswer = answer;
-        button.innerHTML = `<span>${String.fromCharCode(65 + index)}</span>${answer}`;
-        triviaAnswers.appendChild(button);
+        triviaAnswers.appendChild(createTriviaAnswerButton(document, answer, index));
     });
+
+    triviaQuestion.textContent = question.question;
+
+    const firstAnswer = triviaAnswers.querySelector('[data-trivia-answer]');
+    if (firstAnswer && activeGame && state.activeScreen === 'trivia') {
+        firstAnswer.focus({ preventScroll: true });
+    }
 }
 
 async function startTrivia() {
     resetTrivia();
-    triviaGame.questions = await fetchTriviaQuestions(triviaApiUrl);
-    if (!activeGame) {
+    const controller = new AbortController();
+    triviaAbortController = controller;
+
+    const questions = await fetchTriviaQuestions(triviaApiUrl, {
+        signal: controller.signal,
+        recentlySeen: getRecentlySeenQuestions(),
+    });
+
+    if (triviaAbortController === controller) {
+        triviaAbortController = null;
+    }
+    if (!activeGame || state.selectedId !== 'trivia' || controller.signal.aborted) {
         return;
     }
+
+    triviaGame.questions = questions;
+    rememberTriviaQuestions(questions);
+    state.activeScreen = 'trivia';
+    setActiveScreen(state.activeScreen, { scroll: false });
     renderTriviaQuestion();
+    centerActiveGame();
+    startGlobalTimer(state);
+    startChallengeIndividualTimer(TRIVIA_TIME_LIMIT_SECONDS);
 }
 
 function finishTrivia() {
@@ -728,7 +1520,7 @@ function returnToRoulette() {
     resetMaze();
     state.selectedId = null;
     selectedPanel.hidden = true;
-    spinButton.disabled = false;
+    spinButton.disabled = state.challenges.every((challenge) => challenge.completed);
     celebrationBadges.hidden = true;
     celebrationTime.hidden = true;
     retryButton.hidden = false;
@@ -739,8 +1531,10 @@ function returnToRoulette() {
 }
 
 function showResult(result, details = {}) {
+    abortTriviaFetch();
     stopGlobalTimer(state);
     stopIndividualTimer();
+    clearRpsTimers();
     if (spaceAnimationFrame) {
         window.cancelAnimationFrame(spaceAnimationFrame);
         spaceAnimationFrame = null;
@@ -762,6 +1556,7 @@ function showResult(result, details = {}) {
     resultEyebrow.textContent = copy.eyebrow;
     resultTitle.textContent = copy.title;
     resultDescription.textContent = copy.description;
+    renderRpsResultSummary(details.rpsSummary ?? null);
     celebrationBadges.hidden = true;
     celebrationTime.hidden = true;
     infestMasterBadge.hidden = true;
@@ -838,20 +1633,21 @@ triviaAnswers?.addEventListener('click', (event) => {
         return;
     }
 
-    const result = resolveTriviaAnswer(triviaGame, button.dataset.triviaAnswer);
-    if (!result) {
+    const triviaResult = resolveTriviaAnswer(triviaGame, button.dataset.triviaAnswer);
+    if (!triviaResult) {
         return;
     }
 
+    button.classList.add('is-selected');
     triviaAnswers.querySelectorAll('[data-trivia-answer]').forEach((answerButton) => {
         answerButton.disabled = true;
-        if (answerButton.dataset.triviaAnswer === result.correctAnswer) {
+        if (answerButton.dataset.triviaAnswer === triviaResult.correctAnswer) {
             answerButton.classList.add('is-correct');
         }
     });
-    if (!result.correct) {
+    if (!triviaResult.correct) {
         button.classList.add('is-wrong');
-        triviaFeedback.textContent = `Incorrecto. Respuesta correcta: ${result.correctAnswer}`;
+        triviaFeedback.textContent = `Incorrecto. Respuesta correcta: ${triviaResult.correctAnswer}`;
         playInterfaceSound(state.soundEnabled, 'defeat');
     } else {
         triviaFeedback.textContent = '¡Respuesta correcta!';
@@ -859,7 +1655,7 @@ triviaAnswers?.addEventListener('click', (event) => {
     }
 
     window.setTimeout(() => {
-        if (!activeGame) {
+        if (!activeGame || state.activeScreen !== 'trivia' || state.selectedId !== 'trivia') {
             return;
         }
         if (triviaGame.correctAnswers >= 3) {
@@ -876,6 +1672,33 @@ triviaAnswers?.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+    if (activeGame && state.activeScreen === 'trivia' && !event.repeat) {
+        const triviaKeyIndexes = {
+            Digit1: 0,
+            Digit2: 1,
+            Digit3: 2,
+            Digit4: 3,
+            Numpad1: 0,
+            Numpad2: 1,
+            Numpad3: 2,
+            Numpad4: 3,
+            KeyA: 0,
+            KeyB: 1,
+            KeyC: 2,
+            KeyD: 3,
+        };
+        const answerIndex = triviaKeyIndexes[event.code];
+        if (answerIndex !== undefined) {
+            event.preventDefault();
+            const buttons = triviaAnswers.querySelectorAll('[data-trivia-answer]');
+            const target = buttons[answerIndex];
+            if (target && !target.disabled) {
+                target.click();
+            }
+            return;
+        }
+    }
+
     if (!activeGame || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) {
         return;
     }
@@ -942,14 +1765,45 @@ mazeControlButtons.forEach((button) => {
         left: [0, -1],
         right: [0, 1],
     };
+    const direction = directions[button.dataset.mazeControl];
+    let holdDelay = null;
+    let holdInterval = null;
+
+    const stopHolding = () => {
+        if (holdDelay) {
+            window.clearTimeout(holdDelay);
+            holdDelay = null;
+        }
+        if (holdInterval) {
+            window.clearInterval(holdInterval);
+            holdInterval = null;
+        }
+        button.classList.remove('is-pressed');
+    };
 
     button.addEventListener('pointerdown', (event) => {
         event.preventDefault();
-        moveMaze(...directions[button.dataset.mazeControl]);
+        if (!direction) {
+            return;
+        }
+        stopHolding();
+        button.classList.add('is-pressed');
+        moveMaze(...direction);
+        holdDelay = window.setTimeout(() => {
+            holdInterval = window.setInterval(() => moveMaze(...direction), 120);
+        }, 280);
     });
+    button.addEventListener('pointerup', stopHolding);
+    button.addEventListener('pointerleave', stopHolding);
+    button.addEventListener('pointercancel', stopHolding);
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
 });
 
-window.addEventListener('resize', resizeSpaceCanvas);
+window.addEventListener('resize', () => {
+    resizeSpaceCanvas();
+    resizeMazeCanvas();
+    drawMaze();
+});
 
 beginButton?.addEventListener('click', () => {
     beginButton.hidden = true;
@@ -971,7 +1825,6 @@ beginButton?.addEventListener('click', () => {
             countdownInterval = null;
             countdown.textContent = 'Minijuego listo';
             activeGame = true;
-            startGlobalTimer(state);
             playInterfaceSound(state.soundEnabled, 'start');
 
             const selectedChallenge = state.challenges.find((challenge) => (
@@ -981,7 +1834,11 @@ beginButton?.addEventListener('click', () => {
                 registerChallengeAttempt(state, selectedChallenge.id);
             }
 
-            const individualSeconds = selectedChallenge?.id === 'trivia' ? 45 : 30;
+            const individualSeconds = selectedChallenge?.id === 'trivia'
+                ? TRIVIA_TIME_LIMIT_SECONDS
+                : selectedChallenge?.id === 'maze'
+                    ? MAZE_TIME_LIMIT_SECONDS
+                    : 30;
             individualTimeWrapper.hidden = false;
             document.querySelectorAll('[data-individual-time]').forEach((element) => {
                 element.textContent = `${individualSeconds}s`;
@@ -991,6 +1848,7 @@ beginButton?.addEventListener('click', () => {
                 resetRockPaperScissors();
                 state.activeScreen = 'rock-paper-scissors';
                 setActiveScreen(state.activeScreen, { scroll: false });
+                startRpsRound();
             }
             if (selectedChallenge?.id === 'space-defender') {
                 resetSpaceDefender();
@@ -1008,27 +1866,17 @@ beginButton?.addEventListener('click', () => {
                 resetMaze();
                 state.activeScreen = 'maze';
                 setActiveScreen(state.activeScreen, { scroll: false });
+                resizeMazeCanvas();
+                drawMaze();
+                mazeCanvas?.focus({ preventScroll: true });
             }
 
             centerActiveGame();
 
-            startIndividualTimer(individualSeconds, () => {
-                if (!activeGame) {
-                    return;
-                }
-                if (state.selectedId === 'trivia') {
-                    finishTrivia();
-                    return;
-                }
-                showResult('defeat', {
-                    timeUsedSeconds: individualSeconds,
-                    score: state.selectedId === 'rock-paper-scissors'
-                        ? rpsGame.playerWins
-                        : state.selectedId === 'maze'
-                            ? (mazeGame.won ? 1 : 0)
-                            : 0,
-                });
-            });
+            if (selectedChallenge?.id !== 'trivia') {
+                startGlobalTimer(state);
+                startChallengeIndividualTimer(individualSeconds);
+            }
             return;
         }
 
@@ -1039,55 +1887,76 @@ beginButton?.addEventListener('click', () => {
 
 rpsChoiceButtons.forEach((button) => {
     button.addEventListener('click', () => {
-        if (!activeGame || rpsGame.finished || rpsGame.locked) {
-            return;
-        }
-
-        const playerChoice = button.dataset.rpsChoice;
-        const computerChoice = getComputerChoice();
-        const result = playRockPaperScissorsRound(rpsGame, playerChoice, computerChoice);
-
-        rpsPlayerChoice.textContent = `${rpsIcons[playerChoice]} ${rpsLabels[playerChoice]}`;
-        rpsComputerChoice.textContent = `${rpsIcons[computerChoice]} ${rpsLabels[computerChoice]}`;
-
-        if (result.roundResult === 'tie') {
-            rpsRoundResult.textContent = 'Empate — repitan la jugada';
-        } else if (result.roundResult === 'victory') {
-            rpsRoundResult.textContent = 'Ganaste esta ronda';
-            playInterfaceSound(state.soundEnabled, 'selection');
-        } else {
-            rpsRoundResult.textContent = 'La computadora ganó esta ronda';
-            playInterfaceSound(state.soundEnabled, 'defeat');
-        }
-
-        renderRockPaperScissors();
-
-        if (result.outcome) {
-            window.setTimeout(() => {
-                showResult(result.outcome, {
-                    timeUsedSeconds: getGlobalElapsedSeconds(state),
-                    score: rpsGame.playerWins,
-                });
-            }, 550);
-            return;
-        }
-
-        rpsChoiceButtons.forEach((choiceButton) => {
-            choiceButton.disabled = true;
-        });
-        window.setTimeout(() => {
-            rpsGame.locked = false;
-            rpsChoiceButtons.forEach((choiceButton) => {
-                choiceButton.disabled = false;
-            });
-        }, 650);
+        handleRpsChoice(button.dataset.rpsChoice);
     });
+});
+
+rpsDifficultyButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+        if (activeGame && rpsGame.locked) {
+            return;
+        }
+        rpsDifficulty = button.dataset.rpsDifficulty;
+        setRockPaperScissorsDifficulty(rpsGame, rpsDifficulty);
+        renderRpsDifficulty();
+        playInterfaceSound(state.soundEnabled, 'selection');
+        button.focus({ preventScroll: true });
+    });
+});
+
+document.addEventListener('keydown', (event) => {
+    if (state.activeScreen !== 'rock-paper-scissors' || !activeGame) {
+        return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+    }
+
+    const shortcuts = {
+        1: 'rock',
+        p: 'rock',
+        2: 'paper',
+        a: 'paper',
+        3: 'scissors',
+        t: 'scissors',
+    };
+    const shortcutChoice = shortcuts[event.key.toLowerCase()];
+    if (shortcutChoice) {
+        event.preventDefault();
+        handleRpsChoice(shortcutChoice);
+        return;
+    }
+
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const buttons = Array.from(rpsChoiceButtons);
+        const currentIndex = buttons.indexOf(document.activeElement);
+        const direction = event.key === 'ArrowRight' ? 1 : -1;
+        const nextIndex = currentIndex < 0
+            ? 0
+            : (currentIndex + direction + buttons.length) % buttons.length;
+        buttons[nextIndex]?.focus({ preventScroll: true });
+    }
 });
 
 soundButton?.addEventListener('click', () => {
     state.soundEnabled = !state.soundEnabled;
     renderSoundButton();
     playInterfaceSound(state.soundEnabled, 'selection');
+});
+
+resetProgressButton?.addEventListener('click', () => {
+    if (!window.confirm('¿Reiniciar todo tu progreso de Ultimate Challenge?')) {
+        return;
+    }
+
+    const fresh = createRouletteState();
+    Object.keys(state).forEach((key) => {
+        delete state[key];
+    });
+    Object.assign(state, fresh);
+    activeGame = false;
+    returnToRoulette();
 });
 
 retryButton?.addEventListener('click', () => {
@@ -1117,13 +1986,20 @@ abandonDialog?.addEventListener('close', () => {
     }
 });
 
-window.setInterval(updateGlobalTimerDisplay, 100);
+window.setInterval(updateGlobalTimerDisplay, 250);
 
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden' || !activeGame) {
+    if (document.visibilityState !== 'hidden') {
+        return;
+    }
+    if (!activeGame) {
+        if (countdownInterval) {
+            returnToRoulette();
+        }
         return;
     }
 
+    abortTriviaFetch();
     const elapsed = stopGlobalTimer(state);
     stopIndividualTimer();
 
@@ -1142,6 +2018,7 @@ document.addEventListener('visibilitychange', () => {
 updateGlobalTimerDisplay();
 renderProgress();
 renderSoundButton();
+resetRpsInterface();
 if (spinButton && state.challenges.every((challenge) => challenge.completed)) {
     spinButton.disabled = true;
 }
