@@ -4,10 +4,12 @@ import test from 'node:test';
 import {
     createRouletteState,
     getGlobalElapsedSeconds,
+    hydrateRouletteState,
     recordChallengeOutcome,
     registerChallengeAttempt,
     resetRouletteState,
     selectPendingChallenge,
+    serializeRouletteState,
     startGlobalTimer,
     stopGlobalTimer,
 } from './state.js';
@@ -126,4 +128,85 @@ test('INFEST Speed Master stays locked when the accumulated time exceeds two min
 
     assert.equal(state.infestMasterUnlocked, true);
     assert.equal(state.speedMasterUnlocked, false);
+});
+
+test('achievement events are only sent on unlock transitions', () => {
+    const originalNotify = globalThis.notifyAchievement;
+    const notified = [];
+    globalThis.notifyAchievement = (event) => notified.push(event);
+
+    try {
+        const state = createRouletteState();
+        startGlobalTimer(state, 0);
+        stopGlobalTimer(state, 121_000);
+
+        state.challenges.forEach((challenge) => {
+            recordChallengeOutcome(state, challenge.id, 'victory', { attemptNumber: 1 });
+        });
+        recordChallengeOutcome(state, 'maze', 'defeat', { attemptNumber: 2 });
+
+        assert.deepEqual(notified, ['ultimate_challenge_completed']);
+        assert.equal(state.speedMasterUnlocked, false);
+
+        notified.length = 0;
+        const fastState = createRouletteState();
+        startGlobalTimer(fastState, 0);
+        stopGlobalTimer(fastState, 61_000);
+        fastState.challenges.forEach((challenge) => {
+            recordChallengeOutcome(fastState, challenge.id, 'victory', { attemptNumber: 1 });
+        });
+
+        assert.deepEqual(notified, ['ultimate_challenge_completed', 'speed_run_completed']);
+        assert.equal(fastState.speedMasterUnlocked, true);
+    } finally {
+        globalThis.notifyAchievement = originalNotify;
+    }
+});
+
+test('roulette state serialization round-trips progress', () => {
+    const state = createRouletteState();
+    state.challenges[2].attempts = 3;
+    state.challenges[2].completed = true;
+    state.challenges[2].firstVictory = true;
+    state.globalElapsedSeconds = 42.5;
+    state.history.push({
+        challengeId: 'trivia',
+        attemptNumber: 3,
+        result: 'victory',
+        timeUsedSeconds: 20,
+        score: 3,
+        completedAt: new Date(0).toISOString(),
+        firstVictory: true,
+    });
+    state.soundEnabled = false;
+    state.infestMasterUnlocked = true;
+
+    const restored = hydrateRouletteState(JSON.parse(JSON.stringify(serializeRouletteState(state))));
+
+    assert.equal(restored.challenges[2].attempts, 3);
+    assert.equal(restored.challenges[2].completed, true);
+    assert.equal(restored.challenges[2].firstVictory, true);
+    assert.equal(restored.challenges[0].completed, false);
+    assert.equal(restored.globalElapsedSeconds, 42.5);
+    assert.equal(restored.history.length, 1);
+    assert.equal(restored.history[0].challengeId, 'trivia');
+    assert.equal(restored.soundEnabled, false);
+    assert.equal(restored.infestMasterUnlocked, true);
+});
+
+test('roulette state hydration ignores invalid saved data', () => {
+    const restored = hydrateRouletteState({
+        challenges: [{ id: 'unknown', attempts: 99, completed: true }, { id: 'trivia', attempts: -2, completed: 1 }],
+        globalElapsedSeconds: -5,
+        history: 'invalid',
+        soundEnabled: false,
+    });
+
+    assert.equal(restored.challenges.length, 4);
+    assert.equal(restored.challenges.every((challenge) => challenge.id !== 'unknown'), true);
+    assert.equal(restored.challenges.find((challenge) => challenge.id === 'trivia').attempts, 0);
+    assert.equal(restored.challenges.find((challenge) => challenge.id === 'trivia').completed, true);
+    assert.equal(restored.globalElapsedSeconds, 0);
+    assert.deepEqual(restored.history, []);
+    assert.equal(restored.soundEnabled, false);
 });

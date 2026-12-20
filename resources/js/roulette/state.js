@@ -17,7 +17,7 @@ export const challengeDefinitions = [
         id: 'trivia',
         shortName: 'TRIVIA',
         name: 'Trivia Express',
-        description: 'Responde al menos tres de cinco preguntas gamer y tecnológicas en 45 segundos.',
+        description: 'Responde al menos tres de cinco preguntas gamer y tecnológicas en 30 segundos.',
         image: '/images/challenges/trivia.svg',
     },
     {
@@ -121,13 +121,16 @@ export function recordChallengeOutcome(state, challengeId, result, details = {},
     }
 
     const completedCount = state.challenges.filter((item) => item.completed).length;
-    if (completedCount === 4) {
+    if (completedCount === 4 && !state.infestMasterUnlocked) {
         state.infestMasterUnlocked = true;
         globalThis.notifyAchievement?.('ultimate_challenge_completed');
     }
     if (completedCount === 4 && !state.speedMasterUnlocked) {
-        state.speedMasterUnlocked = getGlobalElapsedSeconds(state) <= 120;
-        globalThis.notifyAchievement?.('speed_run_completed');
+        const withinSpeedGoal = getGlobalElapsedSeconds(state) <= 120;
+        if (withinSpeedGoal) {
+            state.speedMasterUnlocked = true;
+            globalThis.notifyAchievement?.('speed_run_completed');
+        }
     }
 
     const record = {
@@ -146,4 +149,74 @@ export function recordChallengeOutcome(state, challengeId, result, details = {},
 
 export function resetRouletteState() {
     return createRouletteState();
+}
+
+export const ROULETTE_STORAGE_KEY = 'infest.roulette.state.v1';
+
+export function serializeRouletteState(state) {
+    return {
+        version: 1,
+        challenges: state.challenges.map((challenge) => ({
+            id: challenge.id,
+            attempts: challenge.attempts,
+            completed: challenge.completed,
+            firstVictory: challenge.firstVictory,
+        })),
+        globalElapsedSeconds: state.globalElapsedSeconds,
+        history: state.history.slice(-100),
+        soundEnabled: state.soundEnabled,
+        infestMasterUnlocked: state.infestMasterUnlocked,
+        speedMasterUnlocked: state.speedMasterUnlocked,
+    };
+}
+
+export function hydrateRouletteState(saved) {
+    const state = createRouletteState();
+    if (!saved || typeof saved !== 'object') {
+        return state;
+    }
+
+    if (Array.isArray(saved.challenges)) {
+        saved.challenges.forEach((item) => {
+            const challenge = state.challenges.find((candidate) => candidate.id === item?.id);
+            if (!challenge) {
+                return;
+            }
+            challenge.attempts = Number.isInteger(item.attempts) && item.attempts >= 0 ? item.attempts : 0;
+            challenge.completed = Boolean(item.completed);
+            challenge.firstVictory = Boolean(item.firstVictory);
+        });
+    }
+
+    state.globalElapsedSeconds = Number.isFinite(saved.globalElapsedSeconds) && saved.globalElapsedSeconds >= 0
+        ? saved.globalElapsedSeconds
+        : 0;
+    state.history = Array.isArray(saved.history)
+        ? saved.history.filter((record) => record && typeof record.challengeId === 'string').slice(-100)
+        : [];
+    state.soundEnabled = saved.soundEnabled !== false;
+    state.infestMasterUnlocked = Boolean(saved.infestMasterUnlocked);
+    state.speedMasterUnlocked = Boolean(saved.speedMasterUnlocked);
+
+    return state;
+}
+
+export function loadRouletteState(storage = globalThis.localStorage) {
+    try {
+        const raw = storage?.getItem(ROULETTE_STORAGE_KEY);
+        if (!raw) {
+            return createRouletteState();
+        }
+        return hydrateRouletteState(JSON.parse(raw));
+    } catch {
+        return createRouletteState();
+    }
+}
+
+export function saveRouletteState(state, storage = globalThis.localStorage) {
+    try {
+        storage?.setItem(ROULETTE_STORAGE_KEY, JSON.stringify(serializeRouletteState(state)));
+    } catch {
+        // localStorage can be unavailable in private contexts.
+    }
 }

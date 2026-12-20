@@ -13,8 +13,10 @@ test('formatTime renders monotonic seconds as a padded timer', () => {
 });
 
 test('challenge instructions include the correct individual time limit', () => {
-    assert.equal(getChallengeInstructions('trivia').time, 45);
+    assert.equal(getChallengeInstructions('trivia').time, 30);
     assert.equal(getChallengeInstructions('maze').time, 30);
+    assert.equal(getChallengeInstructions('rock-paper-scissors').time, 30);
+    assert.equal(getChallengeInstructions('space-defender').time, 30);
 });
 
 test('result copy distinguishes victory, defeat and abandonment', () => {
