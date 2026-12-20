@@ -26,6 +26,12 @@ Route::middleware([
 
     Route::get('/questions', function () {
         $questions = require resource_path('data/questions.php');
+
+        $first = $questions[0] ?? null;
+        if (is_array($first) && ! array_key_exists('question', $first)) {
+            $questions = array_merge(...array_values($questions));
+        }
+
         shuffle($questions);
 
         $selected = array_slice($questions, 0, 10);
